@@ -438,6 +438,17 @@ export const App: React.FC<AppProps> = ({ bridge: injectedBridge, initialText = 
     [text, issues, pushSnapshot],
   );
 
+  const handleClearTranslation = useCallback(() => {
+    translateRequestIdRef.current += 1;
+    setIsTranslating(false);
+    setTranslateSourceText('');
+    setTranslatedText('');
+    setTranslateAlternatives([]);
+    setDetectedTranslateSourceLang(null);
+    setTranslateAttribution(null);
+    setTranslateError(null);
+  }, []);
+
   const t = useMemo(() => getUiStrings(settings.uiLanguage), [settings.uiLanguage]);
 
   useEffect(() => {
@@ -645,6 +656,7 @@ export const App: React.FC<AppProps> = ({ bridge: injectedBridge, initialText = 
             offlineOnly={settings.offlineOnly}
             requiredAudioFormat={resolveSttCapability(settings).audioFormat}
             onReplaceEditorText={handleReplaceEditorFromTranslation}
+            onClear={handleClearTranslation}
             onOpenSettings={() => setSettingsOpen(true)}
             uiStrings={t}
             onTranscribeAudio={async (audio) => {

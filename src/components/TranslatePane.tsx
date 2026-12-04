@@ -12,6 +12,7 @@ import {
   Settings,
   ShieldCheck,
   Square,
+  Trash2,
 } from 'lucide-react';
 import { getUiStrings, type UiStrings } from '../shared/i18n';
 import {
@@ -48,6 +49,7 @@ export interface TranslatePaneProps {
   translateProviderId: TranslateProviderId;
   offlineOnly: boolean;
   onReplaceEditorText: (newText: string) => void;
+  onClear?: () => void;
   onOpenSettings: () => void;
   uiStrings?: UiStrings;
   requiredAudioFormat?: 'encoded' | 'pcm16k' | 'both';
@@ -75,6 +77,7 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
   translateProviderId,
   offlineOnly,
   onReplaceEditorText,
+  onClear,
   onOpenSettings,
   uiStrings,
   requiredAudioFormat,
@@ -301,6 +304,16 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
               >
                 <ArrowDownToLine size={13} aria-hidden="true" />
                 <span>{t.pullFromEditor}</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-xs"
+                onClick={() => (onClear ? onClear() : onChangeSourceText(''))}
+                disabled={!sourceText && !translatedText && !translateError}
+                title={t.clear}
+              >
+                <Trash2 size={13} aria-hidden="true" />
+                <span>{t.clear}</span>
               </button>
             </div>
           </div>

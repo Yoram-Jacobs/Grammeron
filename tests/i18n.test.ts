@@ -33,9 +33,14 @@ describe('i18n connection test localization', () => {
       ),
     ).toBe(`${th.connSuccess} (210 ${th.msUnit})`);
   });
-  it('provides non-empty connection test messages and ms units for all 16 UI languages', () => {
+  it('provides non-empty connection test messages, clear label, and ms units for all 17 UI languages', () => {
+    expect(UI_LANGUAGE_OPTIONS).toHaveLength(17);
     for (const option of UI_LANGUAGE_OPTIONS) {
       const t = getUiStrings(option.code);
+      expect(t.clear.trim().length).toBeGreaterThan(0);
+      if (option.code !== 'en') {
+        expect(t.clear).not.toBe('Clear');
+      }
       expect(t.connSuccess.trim().length).toBeGreaterThan(0);
       expect(t.connMissingKey.trim().length).toBeGreaterThan(0);
       expect(t.connAuthRejected.trim().length).toBeGreaterThan(0);

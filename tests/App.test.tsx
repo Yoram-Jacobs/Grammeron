@@ -229,8 +229,24 @@ describe('Grammeron App UI', () => {
     const editor = screen.getByLabelText('Document editor') as HTMLTextAreaElement;
     expect(editor.value).toBe('Hello world');
 
-    // Explicitly replace editor text from translation and verify Undo restores original
+    // Clear in Translate clears translation source & output without touching main editor text
     fireEvent.click(screen.getByRole('tab', { name: /translate/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^clear$/i }));
+    expect((screen.getByLabelText('Translation source text') as HTMLTextAreaElement).value).toBe('');
+    expect(screen.queryByLabelText('Translated output')).not.toBeInTheDocument();
+
+    // Restore translation and test Replace Editor Text + Undo
+    fireEvent.change(screen.getByLabelText('Translation source text'), {
+      target: { value: 'Hello world' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^translate$/i }));
+    await waitFor(() => {
+      expect((screen.getByLabelText('Translated output') as HTMLTextAreaElement).value).toBe(
+        'Hola mundo',
+      );
+    });
+
+    // Explicitly replace editor text from translation and verify Undo restores original
     fireEvent.click(screen.getByRole('button', { name: /replace editor text/i }));
     fireEvent.click(screen.getByRole('tab', { name: /write & check/i }));
 
