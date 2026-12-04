@@ -1,3 +1,83 @@
+#  היי חבריי, 
+פיתחתי אפליקציה שתעזור לכולנו להתגבר על מכשולי שפה. האפליקציה תומכת ב-17 שפות, כך שמאוד קל לעבוד איתה בכל מצב אפשרי. בגלל שרובנו לא שולטים בשפות זרות, האפליקציה הזאת יכולה לעזור לנו לשפר את הכתיבה. מאוד נוח לעבוד איתה כדי לכתוב פרומפטים למודלים של AI, למשל. 
+ איך להתחיל? 
+בהגדרות, יש לבחור את ספק המוח - מודל ה-AI שמבקר ובודק את הטקסט. רצוי לבחור ב-Gemini, Claude או Open AI. כל ספק כזה דורש מפתח API. לא צריך לשלם או לתת פרטי אשראי, הכל חינמי! (אנחנו אוהבים חינם...). כשבוחרים ספק יופיע קישור לדף בו יוצרים את המפתח. לוחצים על "Create API Key", מעתיקים ומדביקים אותו למקום המיועד בהגדרות של הבודק ושל המתרגם ולוחצים שמור. מי שהפרטיות חשובה לו או שעובד ללא אינטרנט יכול להתקין מודל AI מקומי שעובד על שרת מקומי של Ollama. כל זה קורה בצורה אוטומטית: ברגע שתבחרו, האפליקציה תוריד את ה-server של Ollama, תתקין את המודל שבחרתם, ותוכלו להתחיל לעבוד. בהצלחה! 
+
+# גרמרון (Grammeron)
+
+עוזר כתיבה שולחני עצמאי מקומי, בודק דקדוק ומתרגם עם עריכות מפורשות שאושרו על ידי המשתמש, הכתבה קולית וספקי בינה מלאכותית מקומיים או בענן הניתנים להגדרה.
+
+- **17 שפות** עבור לוקליזציה של ממשק המשתמש, כללי כתיבה/דקדוק ותרגום (`אנגלית`, `עברית`, `ערבית`, `ספרדית`, `צרפתית`, `גרמנית`, `פורטוגלית`, `איטלקית`, `הולנדית`, `פולנית`, `רוסית`, `אוקראינית`, `יפנית`, `סינית`, `דנית`, `שוודית`, `תאילנדית`), עם תמיכה אוטומטית ב-RTL עבור עברית וערבית.
+- **ארכיטקטורה ששמה את הפרטיות בראש סדר העדיפויות**: **מצב לא-מקוון בלבד** מובנה, הצפנת פרטי זיהוי במחזיק המפתחות של מערכת ההפעלה (`safeStorage`), רנדרר Electron במרחב מוגן (sandboxed), פיוזז (Fuses) נעולים של Electron, ואפשרויות בדיקה / Ollama מקומיות בלבד.
+- **הכתבה קולית**: הכתבת שמע ישירה הן בעורך והן בחלונית התרגום.
+
+---
+
+## התקנה ב-Windows (x64)
+
+הרץ פקודה יחידה זו ב-**PowerShell** (ללא צורך בהרשאות מנהל מערכת וללא הורדה ידנית של המאגר):
+
+```powershell
+irm https://raw.githubusercontent.com/Yoram-Jacobs/Grammeron/main/install.ps1 | iex
+```
+
+מה שהיא עושה:
+- מורידה את הגרסה החדשה ביותר מתוך [GitHub Releases](https://github.com/Yoram-Jacobs/Grammeron/releases/latest)
+- מאמתת את `SHA-256` מול הקובץ `SHA256SUMS.txt`
+- מתקינה אל `%LOCALAPPDATA%\Grammeron` ויוצרת קיצורי דרך בשולחן העבודה ובתפריט ההתחלה (או מריצה את קובץ ההתקנה של NSIS כאשר הוא קיים)
+
+ לחלופין, הורד את הארכיון באופן ידני מתוך [Releases](https://github.com/Yoram-Jacobs/Grammeron/releases/latest), חלץ אותו, והרץ את `Grammeron.exe`.
+
+> **הערת Windows SmartScreen:** גרסאות קוד פתוח לא חתומות עשויות להציג אזהרת SmartScreen בהפעלה הראשונה. לחץ על **מידע נוסף** -> **הפעל בכל זאת**, ובעת הצורך אמת את גיבוב (hash) ההורדה מול `SHA256SUMS.txt` (`Get-FileHash Grammeron-v1.0.0-win-x64.zip -Algorithm SHA256`).
+
+---
+
+## התקנה ב-macOS (Apple Silicon ו-Intel)
+
+הרץ פקודה יחידה זו ב-**Terminal**:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Yoram-Jacobs/Grammeron/main/install-mac.sh | bash
+```
+
+מה שהיא עושה:
+- מורידה את קובץ ה-`.dmg` (או `.zip`) התואם ל-macOS מתוך [GitHub Releases](https://github.com/Yoram-Jacobs/Grammeron/releases/latest) כאשר הוא מפורסם באמצעות GitHub Actions, מאמתת את `SHA-256`, ומתקינה את `Grammeron.app` אל תיקיית `/Applications`
+- אם קובץ `.dmg` מוכן מראש עדיין אינו מצורף לגרסה, היא בונה בצורה נקייה את `Grammeron.app` בתוך `/Applications` בתוך תיקייה זמנית (דורש Node.js 20+) ומסירה את קבצי הבנייה הזמניים באופן אוטומטי
+
+> **הערת macOS Gatekeeper:** אם מערכת ה-macOS מדווחת על מפתח לא מזוהה בגרסת קוד פתוח לא חתומה, לחץ לחיצה ימנית על **Grammeron.app** בתיקיית `/Applications` ובחר ב-**פתח**.
+
+---
+
+## אימות סכומי ביקורת (Checksums)
+
+השווה את הקובץ שהורדת מול הקובץ המפורסם `SHA256SUMS.txt` בתוך [Releases](https://github.com/Yoram-Jacobs/Grammeron/releases/latest):
+
+```powershell
+# Windows (PowerShell)
+Get-FileHash .\Grammeron-v1.0.0-win-x64.zip -Algorithm SHA256
+```
+
+```bash
+# macOS / Linux
+shasum -a 256 -c SHA256SUMS.txt
+```
+
+---
+
+## פיתוח ותיעוד
+
+- [ארכיטקטורה ומונחי תחום](CONTEXT.md)
+- [ארכיטקטורת אבטחה ומודל איומים](SECURITY.md)
+
+```bash
+npm ci
+npm run typecheck
+npm test
+npm run start
+```
+
+---
+
 # Grammeron
 
 Local-first standalone desktop writing assistant, grammar checker, and translator with explicit user-approved edits, voice dictation, and configurable offline or cloud AI providers.
