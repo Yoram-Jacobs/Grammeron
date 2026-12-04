@@ -48,6 +48,22 @@ curl -fsSL https://raw.githubusercontent.com/Yoram-Jacobs/Grammeron/main/install
 
 ---
 
+## התקנה ב-Linux (x64 AppImage / .deb)
+
+הורד מתוך [GitHub Releases](https://github.com/Yoram-Jacobs/Grammeron/releases/latest):
+
+- **Ubuntu / Debian (`.deb`):**
+  ```bash
+  sudo apt install ./Grammeron-*.deb
+  ```
+- **כל הפצת Linux (`AppImage`):**
+  ```bash
+  chmod +x Grammeron-*.AppImage
+  ./Grammeron-*.AppImage
+  ```
+
+---
+
 ## התקנה ב-Android (קובץ APK)
 
 הורד את קובץ ה-APK (`Grammeron-v1.0.2-android.apk` או הגרסה האחרונה) ישירות מתוך [GitHub Releases](https://github.com/Yoram-Jacobs/Grammeron/releases/latest) בטלפון האנדרואיד שלך ופתח אותו להתקנה (אשר **התקנת אפליקציות לא מוכרות** בהגדרות כשתתבקש).
@@ -132,6 +148,22 @@ What it does:
 - If a prebuilt `.dmg` is not yet attached to a release, cleanly builds `Grammeron.app` into `/Applications` inside a temporary folder (requires Node.js 20+) and removes temporary build files automatically
 
 > **macOS Gatekeeper note:** If macOS reports an unidentified developer on an unsigned open-source build, right-click **Grammeron.app** in `/Applications` and choose **Open**.
+
+---
+
+## Install on Linux (x64 AppImage / .deb)
+
+Download the package for your distro from [GitHub Releases](https://github.com/Yoram-Jacobs/Grammeron/releases/latest):
+
+- **Debian / Ubuntu (`.deb`):**
+  ```bash
+  sudo apt install ./Grammeron-*.deb
+  ```
+- **Universal Linux (`AppImage`):**
+  ```bash
+  chmod +x Grammeron-*.AppImage
+  ./Grammeron-*.AppImage
+  ```
 
 ---
 

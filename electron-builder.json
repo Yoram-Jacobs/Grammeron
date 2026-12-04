@@ -61,7 +61,11 @@
     "artifactName": "${productName}-${version}-${arch}.${ext}"
   },
   "linux": {
+    "icon": "build/icon.png",
     "category": "Office",
+    "maintainer": "Yoram Jacobs <lokoprod@gmail.com>",
+    "synopsis": "Grammeron — Local-first writing assistant & translator",
+    "artifactName": "${productName}-${version}-${arch}.${ext}",
     "target": [
       "AppImage",
       "deb"

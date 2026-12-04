@@ -18,6 +18,7 @@ on:
         type: choice
         options:
           - all
+          - linux
           - ios
           - android
           - desktop
@@ -143,6 +144,55 @@ jobs:
             cat SHA256SUMS-mac.txt
           )
           gh release upload "$TAG" mac-upload/* --repo "${{ github.repository }}" --clobber
+
+  build-linux:
+    needs: prepare-release
+    if: github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'desktop' || inputs.platforms == 'linux'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck & test
+        run: |
+          npm run typecheck
+          npm test -- --run
+
+      - name: Build & package Linux AppImage and .deb (x64)
+        run: |
+          npm run build
+          npx --yes electron-builder@26 --linux AppImage deb --x64 --publish never
+
+      - name: Upload Linux packages to GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare-release.outputs.tag }}
+        run: |
+          mkdir -p linux-upload
+          shopt -s nullglob
+          files=(release/*.AppImage release/*.deb)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "ERROR: No Linux .AppImage or .deb packages found in release/." >&2
+            exit 1
+          fi
+          cp "${files[@]}" linux-upload/
+          (
+            cd linux-upload
+            shasum -a 256 * | awk '{ print tolower($1) "  " $2 }' > SHA256SUMS-linux.txt
+            cat SHA256SUMS-linux.txt
+          )
+          gh release upload "$TAG" linux-upload/* --repo "${{ github.repository }}" --clobber
 
   build-android:
     needs: prepare-release
