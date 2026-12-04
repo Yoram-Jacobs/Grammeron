@@ -1,0 +1,62 @@
+{
+  "appId": "app.grammeron.desktop",
+  "productName": "Grammeron",
+  "copyright": "Copyright © 2026 Grammeron Contributors",
+  "asar": true,
+  "publish": [
+    {
+      "provider": "github",
+      "owner": "Yoram-Jacobs",
+      "repo": "Grammeron"
+    }
+  ],
+  "directories": {
+    "output": "release"
+  },
+  "files": [
+    "dist/**/*",
+    "dist-electron/**/*",
+    "package.json"
+  ],
+  "electronFuses": {
+    "runAsNode": false,
+    "enableCookieEncryption": true,
+    "enableNodeOptionsEnvironmentVariable": false,
+    "enableNodeCliInspectArguments": false,
+    "enableEmbeddedAsarIntegrityValidation": true,
+    "onlyLoadAppFromAsar": true
+  },
+  "win": {
+    "icon": "build/icon.ico",
+    "verifyUpdateCodeSignature": false,
+    "requestedExecutionLevel": "asInvoker",
+    "signtoolOptions": {
+      "publisherName": "Grammeron Contributors"
+    },
+    "target": [
+      "nsis",
+      "portable"
+    ]
+  },
+  "nsis": {
+    "oneClick": true,
+    "perMachine": false,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true
+  },
+  "mac": {
+    "icon": "build/icon.png",
+    "category": "public.app-category.productivity",
+    "target": [
+      "dmg",
+      "zip"
+    ]
+  },
+  "linux": {
+    "category": "Office",
+    "target": [
+      "AppImage",
+      "deb"
+    ]
+  }
+}

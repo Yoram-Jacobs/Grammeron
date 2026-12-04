@@ -1,0 +1,42 @@
+{
+  "name": "grammeron",
+  "version": "1.0.0",
+  "description": "Grammeron — cross-platform standalone desktop writing assistant for grammar checking, spelling correction, and translation.",
+  "author": "Yoram Jacobs & Grammeron Contributors",
+  "license": "MIT",
+  "homepage": "https://github.com/Yoram-Jacobs/Grammeron#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Yoram-Jacobs/Grammeron.git"
+  },
+  "main": "dist-electron/electron/main.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.electron.json && vite build",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.electron.json --noEmit",
+    "test": "vitest run",
+    "start": "npm run build && electron .",
+    "package:win": "npm run build && npx electron-builder --win",
+    "package:mac": "npm run build && npx electron-builder --mac",
+    "package:linux": "npm run build && npx electron-builder --linux"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
+    "lucide-react": "^0.475.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.2.0",
+    "@types/node": "^22.13.0",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.6.0",
+    "jsdom": "^26.0.0",
+    "typescript": "^5.7.3",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}

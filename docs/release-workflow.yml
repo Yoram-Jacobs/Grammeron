@@ -1,0 +1,120 @@
+name: Build and Release Grammeron
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag to upload Windows Setup .exe and macOS .dmg installers to'
+        required: true
+        default: 'v1.0.0'
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck & test
+        run: |
+          npm run typecheck
+          npm test -- --run
+
+      - name: Build & package Windows installers
+        run: |
+          npm run build
+          npx --yes electron-builder@26 --win nsis portable --x64 --publish never
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installers
+          path: |
+            release/*Setup*.exe
+            release/*.exe
+            !release/win-unpacked/**
+          if-no-files-found: error
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck & test
+        run: |
+          npm run typecheck
+          npm test -- --run
+
+      - name: Build & package macOS DMG and ZIP (arm64 + x64)
+        run: |
+          npm run build
+          npx --yes electron-builder@26 --mac dmg zip --arm64 --x64 --publish never
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-installers
+          path: |
+            release/*.dmg
+            release/*-mac.zip
+            release/*.zip
+          if-no-files-found: error
+
+  publish-release:
+    needs: [build-windows, build-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Windows installers
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-installers
+          path: dist-assets
+
+      - name: Download macOS installers
+        uses: actions/download-artifact@v4
+        with:
+          name: macos-installers
+          path: dist-assets
+
+      - name: Generate SHA256SUMS-installers.txt
+        shell: bash
+        run: |
+          cd dist-assets
+          sha256sum * > SHA256SUMS-installers.txt
+          cat SHA256SUMS-installers.txt
+
+      - name: Upload installers to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag || github.ref_name }}
+        run: |
+          if ! gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release create "$TAG" --repo "${{ github.repository }}" --title "Grammeron $TAG" --generate-notes
+          fi
+          gh release upload "$TAG" dist-assets/* --repo "${{ github.repository }}" --clobber

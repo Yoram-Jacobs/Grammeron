@@ -1,0 +1,430 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowDownToLine,
+  ArrowLeftRight,
+  ArrowUpRight,
+  CheckCircle2,
+  Copy,
+  Globe2,
+  Loader2,
+  Mic,
+  Settings,
+  ShieldCheck,
+  Square,
+} from 'lucide-react';
+import { getUiStrings, type UiStrings } from '../shared/i18n';
+import {
+  isRtlLanguage,
+  supportsAutoDetectTranslation,
+  TRANSLATE_LANGUAGES,
+  TRANSLATE_TARGET_LANGUAGES,
+} from '../shared/languages';
+import { getTranslateProvider } from '../shared/providerRegistry';
+import type { ProviderError, TranslateProviderId } from '../shared/types';
+import {
+  startMicrophoneRecording,
+  type ActiveAudioRecording,
+  type RecordedAudioPayload,
+} from '../utils/audioRecorder';
+import { copyToClipboard } from '../utils/clipboard';
+
+export interface TranslatePaneProps {
+  editorText: string;
+  sourceText: string;
+  onChangeSourceText: (text: string) => void;
+  sourceLang: string;
+  targetLang: string;
+  onChangeSourceLang: (code: string) => void;
+  onChangeTargetLang: (code: string) => void;
+  onSwapLanguages: () => void;
+  onTranslate: () => void;
+  isTranslating: boolean;
+  translatedText: string;
+  alternatives: string[];
+  detectedSourceLang: string | null;
+  attribution: string | null;
+  translateError: ProviderError | null;
+  translateProviderId: TranslateProviderId;
+  offlineOnly: boolean;
+  onReplaceEditorText: (newText: string) => void;
+  onOpenSettings: () => void;
+  uiStrings?: UiStrings;
+  requiredAudioFormat?: 'encoded' | 'pcm16k' | 'both';
+  onTranscribeAudio?: (
+    payload: RecordedAudioPayload,
+  ) => Promise<{ ok: boolean; text?: string; errorMessage?: string }>;
+}
+
+export const TranslatePane: React.FC<TranslatePaneProps> = ({
+  editorText,
+  sourceText,
+  onChangeSourceText,
+  sourceLang,
+  targetLang,
+  onChangeSourceLang,
+  onChangeTargetLang,
+  onSwapLanguages,
+  onTranslate,
+  isTranslating,
+  translatedText,
+  alternatives,
+  detectedSourceLang,
+  attribution,
+  translateError,
+  translateProviderId,
+  offlineOnly,
+  onReplaceEditorText,
+  onOpenSettings,
+  uiStrings,
+  requiredAudioFormat,
+  onTranscribeAudio,
+}) => {
+  const t = uiStrings ?? getUiStrings('en');
+  const [copiedOutput, setCopiedOutput] = useState(false);
+  const [replacedNotice, setReplacedNotice] = useState(false);
+  const [isDictating, setIsDictating] = useState(false);
+  const [isTranscribing, setIsTranscribing] = useState(false);
+  const [sttError, setSttError] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+  const replaceTimerRef = useRef<number | null>(null);
+  const recordingRef = useRef<ActiveAudioRecording | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      if (replaceTimerRef.current !== null) window.clearTimeout(replaceTimerRef.current);
+      recordingRef.current?.cancel();
+    };
+  }, []);
+
+  const handleToggleDictate = async () => {
+    if (!onTranscribeAudio) return;
+    setSttError(null);
+
+    if (isDictating && recordingRef.current) {
+      setIsDictating(false);
+      setIsTranscribing(true);
+      try {
+        const audio = await recordingRef.current.stop();
+        recordingRef.current = null;
+        const res = await onTranscribeAudio(audio);
+        if (!res.ok) {
+          setSttError(res.errorMessage ?? 'Speech transcription failed.');
+        } else if (res.text?.trim()) {
+          const spoken = res.text.trim();
+          const separator = sourceText.length > 0 && !/\s$/.test(sourceText) ? ' ' : '';
+          onChangeSourceText(`${sourceText}${separator}${spoken}`);
+        }
+      } catch (err) {
+        setSttError(err instanceof Error ? err.message : 'Failed to process microphone audio.');
+      } finally {
+        setIsTranscribing(false);
+      }
+      return;
+    }
+
+    try {
+      const active = await startMicrophoneRecording({ format: requiredAudioFormat });
+      recordingRef.current = active;
+      setIsDictating(true);
+    } catch (err) {
+      setSttError(err instanceof Error ? err.message : 'Could not access microphone.');
+    }
+  };
+
+  const supportsAuto = supportsAutoDetectTranslation(translateProviderId);
+  const transDesc = getTranslateProvider(translateProviderId);
+  const providerMeta = {
+    label: transDesc.shortLabel,
+    external: !transDesc.alwaysLocal && !transDesc.requiresLocalOllama,
+  };
+
+  const handleCopyOutput = async () => {
+    if (!translatedText) return;
+    const ok = await copyToClipboard(translatedText);
+    setCopiedOutput(ok);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
+    if (ok) {
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedOutput(false);
+        copyTimerRef.current = null;
+      }, 1800);
+    }
+  };
+
+  const handleReplaceEditor = () => {
+    if (!translatedText) return;
+    onReplaceEditorText(translatedText);
+    setReplacedNotice(true);
+    if (replaceTimerRef.current !== null) {
+      window.clearTimeout(replaceTimerRef.current);
+    }
+    replaceTimerRef.current = window.setTimeout(() => {
+      setReplacedNotice(false);
+      replaceTimerRef.current = null;
+    }, 2000);
+  };
+
+  return (
+    <section className="translate-pane" aria-label="Translation workspace">
+      <div className="translate-header">
+        <div>
+          <h2 className="translate-title">{t.translationHeading}</h2>
+          <p className="translate-subtitle">{t.translationSubtitle}</p>
+        </div>
+
+        <div className="translate-lang-bar">
+          <label className="inline-field" htmlFor="translate-source-lang">
+            <span className="field-label-sm">{t.fromLabel}</span>
+            <select
+              id="translate-source-lang"
+              aria-label="Source language"
+              className="select-control"
+              value={sourceLang}
+              onChange={(e) => onChangeSourceLang(e.target.value)}
+            >
+              {TRANSLATE_LANGUAGES.map((lang) => (
+                <option
+                  key={lang.code}
+                  value={lang.code}
+                  disabled={lang.code === 'auto' && !supportsAuto}
+                >
+                  {lang.code === 'auto' && !supportsAuto
+                    ? `${lang.name} (not supported by MyMemory)`
+                    : lang.name}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <button
+            type="button"
+            className="btn btn-ghost btn-icon"
+            onClick={onSwapLanguages}
+            disabled={sourceLang === 'auto'}
+            title={
+              sourceLang === 'auto'
+                ? 'Choose a specific source language before swapping'
+                : 'Swap source and target languages'
+            }
+            aria-label="Swap languages"
+          >
+            <ArrowLeftRight size={16} aria-hidden="true" />
+          </button>
+
+          <label className="inline-field" htmlFor="translate-target-lang">
+            <span className="field-label-sm">{t.toLabel}</span>
+            <select
+              id="translate-target-lang"
+              aria-label="Target language"
+              className="select-control"
+              value={targetLang}
+              onChange={(e) => onChangeTargetLang(e.target.value)}
+            >
+              {TRANSLATE_TARGET_LANGUAGES.map((lang) => (
+                <option key={lang.code} value={lang.code}>
+                  {lang.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <div className="privacy-strip" role="status">
+        <ShieldCheck size={14} aria-hidden="true" />
+        {sttError ? (
+          <span className="stt-error-text">{sttError}</span>
+        ) : !providerMeta.external && translateProviderId !== 'disabled' ? (
+          <span>
+            <strong>{t.localOnlyLabel}</strong> ({providerMeta.label}).
+          </span>
+        ) : offlineOnly ? (
+          <span>
+            <strong>{t.offlineOnlyMode}:</strong> {t.translateOfflineDesc}
+          </span>
+        ) : translateProviderId === 'disabled' ? (
+          <span>
+            <strong>{t.translateDisabledTitle}:</strong> {t.translateDisabledDesc}
+          </span>
+        ) : (
+          <span>
+            <strong>{t.translateNetworkPrefix}</strong> {t.translateNetworkDesc}{' '}
+            <em>{t.translateAction}</em> → <strong>{providerMeta.label}</strong>.
+          </span>
+        )}
+      </div>
+
+      <div className="translate-grid">
+        <div className="translate-box">
+          <div className="translate-box-header">
+            <label htmlFor="translate-source-input" className="box-label">
+              {t.sourceText}
+            </label>
+            <div className="ollama-action-group">
+              {onTranscribeAudio && (
+                <button
+                  type="button"
+                  className={`btn btn-ghost btn-xs btn-dictate ${isDictating ? 'recording' : ''}`}
+                  onClick={() => void handleToggleDictate()}
+                  disabled={isTranscribing}
+                  aria-label={isDictating ? 'Stop translation dictation' : 'Dictate source text'}
+                >
+                  {isTranscribing ? (
+                    <>
+                      <Loader2 size={13} className="spin" aria-hidden="true" />
+                      <span>{t.transcribing}</span>
+                    </>
+                  ) : isDictating ? (
+                    <>
+                      <Square size={12} aria-hidden="true" />
+                      <span>{t.stop}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Mic size={13} aria-hidden="true" />
+                      <span>{t.dictate}</span>
+                    </>
+                  )}
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn btn-ghost btn-xs"
+                onClick={() => onChangeSourceText(editorText)}
+                disabled={!editorText}
+                title="Copy the current text from the main editor into this source box"
+              >
+                <ArrowDownToLine size={13} aria-hidden="true" />
+                <span>{t.pullFromEditor}</span>
+              </button>
+            </div>
+          </div>
+          <textarea
+            id="translate-source-input"
+            aria-label="Translation source text"
+            className="translate-textarea"
+            dir={isRtlLanguage(sourceLang) ? 'rtl' : 'ltr'}
+            placeholder={t.translatePlaceholder}
+            value={sourceText}
+            onChange={(e) => onChangeSourceText(e.target.value)}
+          />
+          <div className="translate-box-footer">
+            <span>{sourceText.length.toLocaleString()} {t.charactersLabel}</span>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={onTranslate}
+              disabled={isTranslating}
+            >
+              {isTranslating ? (
+                <>
+                  <Loader2 size={16} className="spin" aria-hidden="true" />
+                  <span>{t.translating}</span>
+                </>
+              ) : (
+                <>
+                  <Globe2 size={16} aria-hidden="true" />
+                  <span>{t.translateAction}</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+
+        <div className="translate-box">
+          <div className="translate-box-header">
+            <span className="box-label">
+              {t.translatedOutput}
+              {detectedSourceLang ? ` (${detectedSourceLang})` : ''}
+            </span>
+            <div className="box-header-actions">
+              <button
+                type="button"
+                className="btn btn-ghost btn-xs"
+                onClick={handleCopyOutput}
+                disabled={!translatedText}
+                aria-label="Copy translation"
+              >
+                {copiedOutput ? (
+                  <CheckCircle2 size={13} aria-hidden="true" />
+                ) : (
+                  <Copy size={13} aria-hidden="true" />
+                )}
+                <span>{copiedOutput ? t.copied : t.copy}</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-xs"
+                onClick={handleReplaceEditor}
+                disabled={!translatedText}
+                title="Explicitly replace the main editor draft with this translation (can be undone)"
+              >
+                <ArrowUpRight size={13} aria-hidden="true" />
+                <span>{replacedNotice ? t.replaced : t.replaceEditorText}</span>
+              </button>
+            </div>
+          </div>
+
+          {translateError ? (
+            <div className="translate-state state-error" role="alert">
+              <div className="state-icon-row">
+                <AlertTriangle size={18} aria-hidden="true" />
+                <strong>{t.translateUnavailable}</strong>
+              </div>
+              <p>{translateError.message}</p>
+              {translateError.actionHint && (
+                <p className="state-hint">{translateError.actionHint}</p>
+              )}
+              <div className="state-actions">
+                <button type="button" className="btn btn-ghost btn-xs" onClick={onOpenSettings}>
+                  <Settings size={13} aria-hidden="true" />
+                  <span>{t.openSettings}</span>
+                </button>
+              </div>
+            </div>
+          ) : isTranslating ? (
+            <div className="translate-state state-loading" role="status">
+              <Loader2 size={20} className="spin" aria-hidden="true" />
+              <p>{t.translating} ({providerMeta.label})</p>
+            </div>
+          ) : translatedText ? (
+            <textarea
+              aria-label="Translated output"
+              className="translate-textarea translate-output"
+              dir={isRtlLanguage(targetLang) ? 'rtl' : 'ltr'}
+              value={translatedText}
+              readOnly
+            />
+          ) : (
+            <div className="translate-state state-empty">
+              <Globe2 size={20} aria-hidden="true" />
+              <p>{t.translateEmptyState}</p>
+            </div>
+          )}
+
+          <div className="translate-box-footer">
+            <span className="attribution-text">
+              {attribution ?? t.noTranslationYet}
+            </span>
+          </div>
+
+          {alternatives.length > 0 && (
+            <div className="alternatives-strip">
+              <span className="alternatives-label">{t.alternativesLabel}</span>
+              {alternatives.map((alt, idx) => (
+                <span key={idx} className="alternative-chip">
+                  {alt}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+};

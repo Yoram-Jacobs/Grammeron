@@ -1,0 +1,12 @@
+node_modules/
+dist/
+dist-electron/
+release/
+release-*/
+*.zip
+*.log
+.env
+.env.*
+API.txt
+.DS_Store
+Thumbs.db

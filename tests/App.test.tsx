@@ -1,0 +1,362 @@
+// @vitest-environment jsdom
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { App } from '../src/App';
+import type { GrammeronBridge } from '../src/services/bridge';
+import { DEFAULT_CHECK_LANGUAGES } from '../src/shared/languages';
+import { runLocalBasicCheck } from '../src/shared/localChecker';
+import { DEFAULT_SETTINGS, type AppSettings } from '../src/shared/types';
+
+function createMockBridge(overrides: Partial<GrammeronBridge> = {}): GrammeronBridge {
+  let savedSettings: AppSettings = { ...DEFAULT_SETTINGS };
+
+  return {
+    async checkText(req) {
+      return {
+        ok: true,
+        providerId: 'languagetool-public',
+        providerLabel: 'LanguageTool Public API',
+        isExternal: true,
+        issues: [
+          {
+            id: 'lt-1',
+            category: 'spelling',
+            ruleId: 'MORFOLOGIK',
+            ruleDescription: 'Spelling',
+            message: 'Possible spelling mistake found.',
+            offset: 0,
+            length: 3,
+            originalText: req.text.slice(0, 3),
+            replacements: ['The'],
+            status: 'open',
+          },
+          {
+            id: 'lt-2',
+            category: 'grammar',
+            ruleId: 'A_AN',
+            ruleDescription: 'Article agreement',
+            message: 'Use "an" before "apple".',
+            offset: 12,
+            length: 1,
+            originalText: req.text.slice(12, 13),
+            replacements: ['an'],
+            status: 'open',
+          },
+        ],
+      };
+    },
+    async translateText(req) {
+      return {
+        ok: true,
+        providerId: 'mymemory-public',
+        providerLabel: 'MyMemory Public API',
+        isExternal: true,
+        sourceLang: req.sourceLang,
+        targetLang: req.targetLang,
+        translatedText: 'Hola mundo',
+        attribution: 'Translated using MyMemory public API.',
+      };
+    },
+    async listCheckLanguages() {
+      return DEFAULT_CHECK_LANGUAGES;
+    },
+    async getSettings() {
+      return { ...savedSettings };
+    },
+    async saveSettings(next) {
+      savedSettings = { ...next };
+      return { ...savedSettings };
+    },
+    async testConnection() {
+      return { ok: true, providerLabel: 'Test', latencyMs: 12, message: 'Connected.' };
+    },
+    async copyText() {
+      return true;
+    },
+    async openExternal() {
+      return true;
+    },
+    async getOllamaStatus() {
+      return { installed: true, running: true, models: ['qwen2.5:3b'] };
+    },
+    async ensureOllamaRunning() {
+      return {
+        ok: true,
+        status: { installed: true, running: true, models: ['qwen2.5:3b'] },
+        message: 'Ollama is running.',
+      };
+    },
+    async installOllama() {
+      return { ok: true, message: 'Ollama installed.' };
+    },
+    async pullOllamaModel() {
+      return { ok: true, message: 'Model ready.' };
+    },
+    onOllamaPullProgress() {
+      return () => undefined;
+    },
+    async transcribeAudio() {
+      return { ok: true, text: 'Dictated sample text.', providerLabel: 'Test STT' };
+    },
+    ...overrides,
+  };
+}
+
+describe('Grammeron App UI', () => {
+  it('checks text, applies single suggestion, shifts subsequent issues, and supports Undo', async () => {
+    const bridge = createMockBridge();
+    render(<App bridge={bridge} initialText="Teh cat ate a apple." />);
+
+    const editor = screen.getByLabelText('Document editor') as HTMLTextAreaElement;
+    expect(editor.value).toBe('Teh cat ate a apple.');
+
+    fireEvent.click(screen.getByRole('button', { name: /check text/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Possible spelling mistake found.')).toBeInTheDocument();
+      expect(screen.getByText('Use "an" before "apple".')).toBeInTheDocument();
+    });
+
+    // Accept the first suggestion ('Teh' -> 'The')
+    const acceptButtons = screen.getAllByRole('button', { name: /^accept$/i });
+    fireEvent.click(acceptButtons[0]);
+
+    expect(editor.value).toBe('The cat ate a apple.');
+
+    // Accept the second suggestion ('a' -> 'an')
+    const remainingAccept = screen.getByRole('button', { name: /^accept$/i });
+    fireEvent.click(remainingAccept);
+    expect(editor.value).toBe('The cat ate an apple.');
+
+    // Undo once restores 'The cat ate a apple.' and the second open issue
+    fireEvent.click(screen.getByRole('button', { name: /undo edit/i }));
+    expect(editor.value).toBe('The cat ate a apple.');
+    expect(screen.getByText('Use "an" before "apple".')).toBeInTheDocument();
+
+    // Undo again restores 'Teh cat ate a apple.'
+    fireEvent.click(screen.getByRole('button', { name: /undo edit/i }));
+    expect(editor.value).toBe('Teh cat ate a apple.');
+  });
+
+  it('dismisses an issue without modifying the editor text', async () => {
+    const bridge = createMockBridge();
+    render(<App bridge={bridge} initialText="Teh cat ate a apple." />);
+    const editor = screen.getByLabelText('Document editor') as HTMLTextAreaElement;
+
+    fireEvent.click(screen.getByRole('button', { name: /check text/i }));
+    await waitFor(() => {
+      expect(screen.getByText('Possible spelling mistake found.')).toBeInTheDocument();
+    });
+
+    const dismissButtons = screen.getAllByRole('button', { name: /^dismiss$/i });
+    fireEvent.click(dismissButtons[0]);
+
+    expect(editor.value).toBe('Teh cat ate a apple.');
+    expect(screen.queryByText('Possible spelling mistake found.')).not.toBeInTheDocument();
+  });
+
+  it('applies all suggestions at once and reverses all of them with one Undo', async () => {
+    const bridge = createMockBridge();
+    render(<App bridge={bridge} initialText="Teh cat ate a apple." />);
+    const editor = screen.getByLabelText('Document editor') as HTMLTextAreaElement;
+
+    fireEvent.click(screen.getByRole('button', { name: /check text/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /apply all \(2\)/i })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /apply all \(2\)/i }));
+    expect(editor.value).toBe('The cat ate an apple.');
+    expect(screen.getByText('All issues resolved')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /undo edit/i }));
+    expect(editor.value).toBe('Teh cat ate a apple.');
+  });
+
+  it('handles network errors gracefully and lets user switch to Offline Local Checker', async () => {
+    const bridge = createMockBridge({
+      async checkText(req) {
+        if (req.settings?.checkProvider === 'local-basic') {
+          return runLocalBasicCheck(req.text, req.language);
+        }
+        return {
+          ok: false,
+          providerId: 'languagetool-public',
+          providerLabel: 'LanguageTool Public API',
+          isExternal: true,
+          issues: [],
+          error: {
+            code: 'network_error',
+            message: 'Could not reach LanguageTool.',
+            actionHint: 'Switch to Offline Local Checker.',
+          },
+        };
+      },
+    });
+
+    render(<App bridge={bridge} initialText="Teh team recieved alot." />);
+    fireEvent.click(screen.getByRole('button', { name: /check text/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Could not reach LanguageTool.')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /use offline local checker/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Checked via Built-in Local Basic Checker/i)).toBeInTheDocument();
+    });
+  });
+
+  it('translates text in Translate tab without altering main editor text unless explicitly replaced', async () => {
+    const bridge = createMockBridge();
+    render(<App bridge={bridge} initialText="Hello world" />);
+
+    fireEvent.click(screen.getByRole('tab', { name: /translate/i }));
+
+    const sourceInput = screen.getByLabelText('Translation source text') as HTMLTextAreaElement;
+    expect(sourceInput.value).toBe('Hello world');
+
+    fireEvent.click(screen.getByRole('button', { name: /^translate$/i }));
+
+    await waitFor(() => {
+      const output = screen.getByLabelText('Translated output') as HTMLTextAreaElement;
+      expect(output.value).toBe('Hola mundo');
+    });
+
+    // Switch back to Write & Check: original editor text is untouched!
+    fireEvent.click(screen.getByRole('tab', { name: /write & check/i }));
+    const editor = screen.getByLabelText('Document editor') as HTMLTextAreaElement;
+    expect(editor.value).toBe('Hello world');
+
+    // Explicitly replace editor text from translation and verify Undo restores original
+    fireEvent.click(screen.getByRole('tab', { name: /translate/i }));
+    fireEvent.click(screen.getByRole('button', { name: /replace editor text/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /write & check/i }));
+
+    expect((screen.getByLabelText('Document editor') as HTMLTextAreaElement).value).toBe(
+      'Hola mundo',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /undo edit/i }));
+    expect((screen.getByLabelText('Document editor') as HTMLTextAreaElement).value).toBe(
+      'Hello world',
+    );
+  });
+
+  it('opens Settings modal, toggles Offline-Only Mode, and saves via bridge', async () => {
+    const saveSpy = vi.fn(async (next: AppSettings) => next);
+    const bridge = createMockBridge({ saveSettings: saveSpy });
+
+    render(<App bridge={bridge} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /open settings/i }));
+    const offlineCheckbox = screen.getByLabelText(/offline-only mode/i);
+    fireEvent.click(offlineCheckbox);
+    fireEvent.click(screen.getByRole('button', { name: /save settings/i }));
+
+    await waitFor(() => {
+      expect(saveSpy).toHaveBeenCalledWith(expect.objectContaining({ offlineOnly: true }));
+    });
+    expect(screen.getByText(/Offline-Only Mode/i)).toBeInTheDocument();
+    expect(screen.queryByTitle(/configure providers and privacy settings/i)).not.toBeInTheDocument();
+  });
+
+  it('copies editor text using Electron bridge when available and shows Copied state', async () => {
+    const copySpy = vi.fn(async () => true);
+    const originalGrammeron = (window as unknown as { grammeron?: unknown }).grammeron;
+    (window as unknown as { grammeron?: { copyText: typeof copySpy } }).grammeron = {
+      copyText: copySpy,
+    };
+
+    try {
+      const bridge = createMockBridge();
+      render(<App bridge={bridge} initialText="Copy this exact sentence." />);
+
+      fireEvent.click(screen.getByRole('button', { name: /copy document text/i }));
+
+      await waitFor(() => {
+        expect(copySpy).toHaveBeenCalledWith('Copy this exact sentence.');
+        expect(screen.getByText('Copied')).toBeInTheDocument();
+      });
+    } finally {
+      (window as unknown as { grammeron?: unknown }).grammeron = originalGrammeron;
+    }
+  });
+
+  it('renders inline underlines and applies a fix from the hover popover', async () => {
+    const bridge = createMockBridge();
+    render(<App bridge={bridge} initialText="Teh cat ate a apple." />);
+
+    fireEvent.click(screen.getByRole('button', { name: /check text/i }));
+
+    await waitFor(() => {
+      expect(document.querySelector('mark[data-issue-id="lt-1"]')).toHaveClass('category-spelling');
+      expect(document.querySelector('mark[data-issue-id="lt-2"]')).toHaveClass('category-grammar');
+    });
+
+    const contextButton = screen.getByRole('button', { name: 'Teh' });
+    fireEvent.mouseEnter(contextButton);
+
+    const dialog = await screen.findByRole('dialog', { name: /writing suggestion/i });
+    expect(dialog).toHaveTextContent('Possible spelling mistake found.');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'The' }));
+
+    expect((screen.getByLabelText('Document editor') as HTMLTextAreaElement).value).toBe(
+      'The cat ate a apple.',
+    );
+  });
+
+  it('shows Gemini API key instructions and Ollama auto-start/download controls in Settings', async () => {
+    const openExternalSpy = vi.fn(async () => true);
+    const ensureSpy = vi.fn(async () => ({
+      ok: true,
+      status: { installed: true, running: true, models: ['qwen2.5:3b'] },
+      message: 'Ollama started.',
+    }));
+    const bridge = createMockBridge({
+      openExternal: openExternalSpy,
+      getOllamaStatus: async () => ({ installed: true, running: false, models: [] }),
+      ensureOllamaRunning: ensureSpy,
+    });
+
+    render(<App bridge={bridge} />);
+    fireEvent.click(screen.getByRole('button', { name: /open settings/i }));
+
+    const checkerSelect = screen.getByLabelText(/active checker/i);
+    fireEvent.change(checkerSelect, { target: { value: 'gemini-check' } });
+
+    const studioLink = screen.getByRole('button', { name: /google ai studio/i });
+    fireEvent.click(studioLink);
+    expect(openExternalSpy).toHaveBeenCalledWith('https://aistudio.google.com/apikey');
+
+    fireEvent.change(checkerSelect, { target: { value: 'local-ollama' } });
+    await waitFor(() => {
+      expect(ensureSpy).toHaveBeenCalled();
+      expect(screen.getByText(/Ollama is running/i)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /how to use/i }));
+    expect(screen.getByRole('dialog', { name: /how to use grammeron/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /got it/i }));
+    expect(screen.queryByRole('dialog', { name: /how to use grammeron/i })).not.toBeInTheDocument();
+  });
+
+  it('switches interface language from the globe dropdown menu', async () => {
+    const saveSpy = vi.fn(async (next: AppSettings) => next);
+    const bridge = createMockBridge({ saveSettings: saveSpy });
+
+    const { container } = render(<App bridge={bridge} />);
+    fireEvent.click(screen.getByRole('button', { name: /interface language/i }));
+
+    const hebrewOption = screen.getByRole('menuitemradio', { name: 'עברית' });
+    fireEvent.click(hebrewOption);
+
+    await waitFor(() => {
+      expect(saveSpy).toHaveBeenCalledWith(expect.objectContaining({ uiLanguage: 'he' }));
+    });
+    expect(container.querySelector('.app-shell')).toHaveAttribute('dir', 'rtl');
+    expect(screen.getByRole('button', { name: /open settings/i })).toHaveTextContent('הגדרות');
+  });
+});

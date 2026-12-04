@@ -1,0 +1,149 @@
+import { getTranslateProvider } from './providerRegistry';
+import type { CheckProviderId, LanguageOption, TranslateProviderId } from './types';
+
+export const DEFAULT_CHECK_LANGUAGES: LanguageOption[] = [
+  { code: 'auto', name: 'Auto-detect' },
+  { code: 'en-US', name: 'English (US)' },
+  { code: 'en-GB', name: 'English (UK)' },
+  { code: 'en-CA', name: 'English (Canada)' },
+  { code: 'en-AU', name: 'English (Australia)' },
+  { code: 'es', name: 'Spanish' },
+  { code: 'fr', name: 'French' },
+  { code: 'de-DE', name: 'German (Germany)' },
+  { code: 'pt-BR', name: 'Portuguese (Brazil)' },
+  { code: 'pt-PT', name: 'Portuguese (Portugal)' },
+  { code: 'it', name: 'Italian' },
+  { code: 'nl', name: 'Dutch' },
+  { code: 'pl-PL', name: 'Polish' },
+  { code: 'ru-RU', name: 'Russian' },
+  { code: 'uk-UA', name: 'Ukrainian' },
+  { code: 'ja-JP', name: 'Japanese' },
+  { code: 'zh-CN', name: 'Chinese (Simplified)' },
+  { code: 'da-DK', name: 'Danish' },
+  { code: 'sv', name: 'Swedish' },
+  { code: 'he-IL', name: 'Hebrew (עברית)' },
+  { code: 'th-TH', name: 'Thai (ภาษาไทย)' },
+];
+
+export const LOCAL_CHECK_SUPPORTED_CODES = new Set([
+  'auto',
+  'en',
+  'en-US',
+  'en-GB',
+  'en-CA',
+  'en-AU',
+  'he',
+  'he-IL',
+]);
+
+export const TRANSLATE_LANGUAGES: LanguageOption[] = [
+  { code: 'auto', name: 'Auto-detect' },
+  { code: 'en', name: 'English' },
+  { code: 'es', name: 'Spanish' },
+  { code: 'fr', name: 'French' },
+  { code: 'de', name: 'German' },
+  { code: 'it', name: 'Italian' },
+  { code: 'pt', name: 'Portuguese' },
+  { code: 'nl', name: 'Dutch' },
+  { code: 'pl', name: 'Polish' },
+  { code: 'ru', name: 'Russian' },
+  { code: 'uk', name: 'Ukrainian' },
+  { code: 'ja', name: 'Japanese' },
+  { code: 'zh-CN', name: 'Chinese (Simplified)' },
+  { code: 'ko', name: 'Korean' },
+  { code: 'ar', name: 'Arabic' },
+  { code: 'he', name: 'Hebrew (עברית)' },
+  { code: 'sv', name: 'Swedish' },
+  { code: 'da', name: 'Danish' },
+  { code: 'th', name: 'Thai (ภาษาไทย)' },
+];
+
+export function isRtlLanguage(code: string): boolean {
+  const lower = code.trim().toLowerCase();
+  return lower === 'he' || lower.startsWith('he-') || lower === 'ar' || lower.startsWith('ar-');
+}
+
+export const TRANSLATE_TARGET_LANGUAGES: LanguageOption[] = TRANSLATE_LANGUAGES.filter(
+  (lang) => lang.code !== 'auto',
+);
+
+export function isCheckLanguageSupported(
+  providerId: CheckProviderId,
+  languageCode: string,
+  supportedList?: LanguageOption[],
+): { supported: boolean; reason?: string } {
+  const normalized = languageCode.trim();
+  if (!normalized) {
+    return { supported: false, reason: 'No checking language was selected.' };
+  }
+  if (providerId === 'local-basic') {
+    if (LOCAL_CHECK_SUPPORTED_CODES.has(normalized)) {
+      return { supported: true };
+    }
+    return {
+      supported: false,
+      reason: `The Built-in Local Basic Checker only supports English (en-US, en-GB, en-CA, en-AU). "${normalized}" requires LanguageTool or an OpenAI-compatible checker.`,
+    };
+  }
+  if (supportedList && supportedList.length > 0 && normalized !== 'auto') {
+    const match = supportedList.some(
+      (lang) => lang.code.toLowerCase() === normalized.toLowerCase(),
+    );
+    if (!match) {
+      return {
+        supported: false,
+        reason: `Language "${normalized}" is not listed as supported by the active checking provider.`,
+      };
+    }
+  }
+  return { supported: true };
+}
+
+export function supportsAutoDetectTranslation(providerId: TranslateProviderId): boolean {
+  return getTranslateProvider(providerId).supportsAutoDetect;
+}
+
+export function validateTranslationLanguages(
+  providerId: TranslateProviderId,
+  sourceLang: string,
+  targetLang: string,
+): { valid: boolean; reason?: string; actionHint?: string } {
+  const src = sourceLang.trim();
+  const tgt = targetLang.trim();
+
+  if (!src || !tgt) {
+    return {
+      valid: false,
+      reason: 'Select both a source language and a target language.',
+    };
+  }
+
+  if (tgt === 'auto') {
+    return {
+      valid: false,
+      reason: 'Target language cannot be "Auto-detect". Choose a specific output language.',
+    };
+  }
+
+  if (src === 'auto' && !supportsAutoDetectTranslation(providerId)) {
+    return {
+      valid: false,
+      reason: 'MyMemory Public API requires an explicit source language and does not accept "auto".',
+      actionHint: 'Pick the source language (for example, English), or switch to LibreTranslate, DeepL, or an OpenAI-compatible provider.',
+    };
+  }
+
+  if (src.toLowerCase() === tgt.toLowerCase()) {
+    return {
+      valid: false,
+      reason: 'Source and target languages are the same. Choose a different target language.',
+    };
+  }
+
+  return { valid: true };
+}
+
+export function getLanguageName(code: string, list: LanguageOption[] = DEFAULT_CHECK_LANGUAGES): string {
+  const found = list.find((item) => item.code.toLowerCase() === code.toLowerCase());
+  return found ? found.name : code;
+}

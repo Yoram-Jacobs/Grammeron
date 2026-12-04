@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest';
+import {
+  formatConnectionTestResult,
+  getUiStrings,
+  UI_LANGUAGE_OPTIONS,
+} from '../src/shared/i18n';
+
+import { DEFAULT_CHECK_LANGUAGES, TRANSLATE_LANGUAGES } from '../src/shared/languages';
+
+describe('i18n connection test localization', () => {
+  it('includes Thai across UI languages, check languages, and translate languages', () => {
+    expect(UI_LANGUAGE_OPTIONS.some((o) => o.code === 'th' && o.nativeLabel === 'ภาษาไทย')).toBe(
+      true,
+    );
+    expect(DEFAULT_CHECK_LANGUAGES.some((l) => l.code === 'th-TH')).toBe(true);
+    expect(TRANSLATE_LANGUAGES.some((l) => l.code === 'th')).toBe(true);
+
+    const th = getUiStrings('th');
+    expect(th.settingsTitle).toContain('Grammeron');
+    expect(th.guideTitle.length).toBeGreaterThan(0);
+    expect(th.translationHeading.length).toBeGreaterThan(0);
+    expect(th.menuFile.length).toBeGreaterThan(0);
+    expect(
+      formatConnectionTestResult(
+        {
+          ok: true,
+          providerLabel: 'OpenRouter AI',
+          latencyMs: 210,
+          message: 'Endpoint reachable and authorized.',
+          code: 'connected',
+        },
+        th,
+      ),
+    ).toBe(`${th.connSuccess} (210 ${th.msUnit})`);
+  });
+  it('provides non-empty connection test messages and ms units for all 16 UI languages', () => {
+    for (const option of UI_LANGUAGE_OPTIONS) {
+      const t = getUiStrings(option.code);
+      expect(t.connSuccess.trim().length).toBeGreaterThan(0);
+      expect(t.connMissingKey.trim().length).toBeGreaterThan(0);
+      expect(t.connAuthRejected.trim().length).toBeGreaterThan(0);
+      expect(t.connHttpError.trim().length).toBeGreaterThan(0);
+      expect(t.msUnit.trim().length).toBeGreaterThan(0);
+      expect(t.translationHeading.trim().length).toBeGreaterThan(0);
+      expect(t.fromLabel.trim().length).toBeGreaterThan(0);
+      expect(t.toLabel.trim().length).toBeGreaterThan(0);
+      expect(t.noTranslationYet.trim().length).toBeGreaterThan(0);
+      expect(t.menuFile.trim().length).toBeGreaterThan(0);
+      expect(t.menuEdit.trim().length).toBeGreaterThan(0);
+      expect(t.menuView.trim().length).toBeGreaterThan(0);
+      expect(t.menuWindow.trim().length).toBeGreaterThan(0);
+    }
+  });
+
+  it('formats connected, auth_rejected, missing_api_key, and http_error in uk, he, and en', () => {
+    const uk = getUiStrings('uk');
+    expect(
+      formatConnectionTestResult(
+        {
+          ok: true,
+          providerLabel: 'OpenAI-Compatible',
+          latencyMs: 556,
+          message: 'Endpoint reachable and authorized.',
+          code: 'connected',
+        },
+        uk,
+      ),
+    ).toBe(`${uk.connSuccess} (556 ${uk.msUnit})`);
+
+    expect(
+      formatConnectionTestResult(
+        {
+          ok: false,
+          providerLabel: 'OpenAI-Compatible',
+          latencyMs: 120,
+          message: 'API key was rejected (HTTP 401).',
+          code: 'auth_rejected',
+          httpStatus: 401,
+        },
+        uk,
+      ),
+    ).toBe(`${uk.connAuthRejected} (HTTP 401) (120 ${uk.msUnit})`);
+
+    const he = getUiStrings('he');
+    expect(
+      formatConnectionTestResult(
+        {
+          ok: false,
+          providerLabel: 'Google Gemini AI',
+          message: 'Enter a Google Gemini API key first.',
+          code: 'missing_api_key',
+        },
+        he,
+      ),
+    ).toBe(he.connMissingKey);
+
+    const en = getUiStrings('en');
+    expect(
+      formatConnectionTestResult(
+        {
+          ok: false,
+          providerLabel: 'OpenAI-Compatible',
+          latencyMs: 88,
+          message: 'Endpoint returned HTTP 502.',
+          code: 'http_error',
+          httpStatus: 502,
+        },
+        en,
+      ),
+    ).toBe('Endpoint returned HTTP 502. (88 ms)');
+  });
+});
