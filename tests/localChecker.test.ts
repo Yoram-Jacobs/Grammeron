@@ -104,4 +104,15 @@ describe('runLocalBasicCheck', () => {
     const endPeriods = res.issues.filter((i) => i.ruleId === 'LOCAL_END_PERIOD');
     expect(endPeriods.map((i) => i.originalText)).toEqual(['today', 'yesterday']);
   });
+
+  it('does not flag "very" or fixed collocations like "Thank you very much." with unnatural synonyms', () => {
+    const politeText = 'That is just wonderful. Thank you very much.';
+    const res = runLocalBasicCheck(politeText, 'en-US');
+    expect(res.ok).toBe(true);
+    expect(res.issues).toHaveLength(0);
+
+    const repeatedVery = runLocalBasicCheck('She is very tired, and he looks very calm.', 'en-US');
+    expect(repeatedVery.ok).toBe(true);
+    expect(repeatedVery.issues.filter((i) => i.category === 'synonym')).toHaveLength(1);
+  });
 });

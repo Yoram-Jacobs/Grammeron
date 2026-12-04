@@ -19,7 +19,7 @@ export const SEMANTIC_PROOFREAD_SYSTEM_PROMPT =
   '"grammar" (grammar, agreement, tense, or article errors), ' +
   '"punctuation" (punctuation or spacing errors), ' +
   '"style" (wording/clarity improvements that preserve intent), or ' +
-  '"synonym" (optional better or less repetitive synonyms that preserve exact meaning). ' +
+  '"synonym" (optional better or less repetitive synonyms that preserve exact meaning and grammar in context; NEVER break fixed expressions or collocations such as "thank you very much", "very well", or "good morning", and never suggest ungrammatical combinations like "highly much" or "extremely much"). ' +
   'Return strictly valid JSON of the form {"issues":[{"category":"spelling|grammar|punctuation|style|synonym","original":"exact substring from text","replacements":["replacement1"],"message":"brief explanation"}]}. ' +
   'Copy "original" verbatim from the input text. Skip issues where the original text is already correct. If there are no issues, return {"issues":[]}.';
 
@@ -198,6 +198,14 @@ export function parseAiIssuesContent(
       .slice(0, 5);
     if (replacements.length === 0) continue;
 
+    const category = normalizeCategory(rawItem.category);
+    if (category === 'synonym' && rawItem.original.trim().toLowerCase() === 'very') {
+      const trailing = sourceText.slice(matchedOffset + rawItem.original.length);
+      if (/^\s+(?:much|well)\b/i.test(trailing)) {
+        continue;
+      }
+    }
+
     const message =
       typeof rawItem.message === 'string' && rawItem.message.trim()
         ? rawItem.message.trim()
@@ -205,7 +213,7 @@ export function parseAiIssuesContent(
 
     issues.push({
       id: `${meta.idPrefix}-${seq++}-${matchedOffset}`,
-      category: normalizeCategory(rawItem.category),
+      category,
       ruleId: meta.ruleId,
       ruleDescription: meta.ruleDescription,
       message,

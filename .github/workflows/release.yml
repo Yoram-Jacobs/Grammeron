@@ -7,23 +7,41 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to upload Windows Setup .exe and macOS .dmg installers to'
+        description: 'Release tag to publish installers to'
         required: true
-        default: 'v1.0.0'
+        default: 'v1.0.1'
         type: string
 
 permissions:
   contents: write
 
 jobs:
+  prepare-release:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+    steps:
+      - name: Resolve and ensure GitHub Release exists
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag || github.ref_name }}
+        run: |
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if ! gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release create "$TAG" --repo "${{ github.repository }}" --title "Grammeron $TAG" --generate-notes
+          fi
+
   build-windows:
+    needs: prepare-release
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: 'npm'
@@ -41,24 +59,41 @@ jobs:
           npm run build
           npx --yes electron-builder@26 --win nsis portable --x64 --publish never
 
-      - name: Upload Windows artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-installers
-          path: |
-            release/*Setup*.exe
-            release/*.exe
-            !release/win-unpacked/**
-          if-no-files-found: error
+      - name: Upload Windows installers to GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare-release.outputs.tag }}
+        run: |
+          New-Item -ItemType Directory -Path win-upload -Force | Out-Null
+          $files = Get-ChildItem -Path release -Filter '*.exe' -File
+          if (-not $files -or $files.Count -eq 0) {
+            throw 'No Windows .exe installers found in release/.'
+          }
+          $sums = @()
+          foreach ($f in $files) {
+            $dest = Join-Path 'win-upload' $f.Name
+            Copy-Item -Path $f.FullName -Destination $dest -Force
+            $hash = (Get-FileHash -Path $dest -Algorithm SHA256).Hash.ToLowerInvariant()
+            $sums += "$hash  $($f.Name)"
+          }
+          $sumPath = Join-Path 'win-upload' 'SHA256SUMS-win.txt'
+          [System.IO.File]::WriteAllText($sumPath, ($sums -join "`n") + "`n", [System.Text.UTF8Encoding]::new($false))
+          Get-Content $sumPath
+          $uploadFiles = Get-ChildItem -Path win-upload -File | ForEach-Object { $_.FullName }
+          gh release upload "$env:TAG" @uploadFiles --repo "${{ github.repository }}" --clobber
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   build-macos:
+    needs: prepare-release
     runs-on: macos-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: 'npm'
@@ -76,45 +111,23 @@ jobs:
           npm run build
           npx --yes electron-builder@26 --mac dmg zip --arm64 --x64 --publish never
 
-      - name: Upload macOS artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: macos-installers
-          path: |
-            release/*.dmg
-            release/*-mac.zip
-            release/*.zip
-          if-no-files-found: error
-
-  publish-release:
-    needs: [build-windows, build-macos]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Download Windows installers
-        uses: actions/download-artifact@v4
-        with:
-          name: windows-installers
-          path: dist-assets
-
-      - name: Download macOS installers
-        uses: actions/download-artifact@v4
-        with:
-          name: macos-installers
-          path: dist-assets
-
-      - name: Generate SHA256SUMS-installers.txt
+      - name: Upload macOS installers to GitHub Release
         shell: bash
-        run: |
-          cd dist-assets
-          sha256sum * > SHA256SUMS-installers.txt
-          cat SHA256SUMS-installers.txt
-
-      - name: Upload installers to GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.release_tag || github.ref_name }}
+          TAG: ${{ needs.prepare-release.outputs.tag }}
         run: |
-          if ! gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release create "$TAG" --repo "${{ github.repository }}" --title "Grammeron $TAG" --generate-notes
+          mkdir -p mac-upload
+          shopt -s nullglob
+          files=(release/*.dmg release/*.zip)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "ERROR: No macOS .dmg or .zip installers found in release/." >&2
+            exit 1
           fi
-          gh release upload "$TAG" dist-assets/* --repo "${{ github.repository }}" --clobber
+          cp "${files[@]}" mac-upload/
+          (
+            cd mac-upload
+            shasum -a 256 * | awk '{ print tolower($1) "  " $2 }' > SHA256SUMS-mac.txt
+            cat SHA256SUMS-mac.txt
+          )
+          gh release upload "$TAG" mac-upload/* --repo "${{ github.repository }}" --clobber

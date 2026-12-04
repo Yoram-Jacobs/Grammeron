@@ -42,24 +42,31 @@ MAC_ZIP_URL="$(find_asset_url "Grammeron.*(${ARCH_KEY}|mac).*\.zip$")"
 verify_sha256_if_available() {
   local file_path="$1"
   local file_name="$2"
-  local sum_url
-  sum_url="$(find_asset_url 'SHA256SUMS.*\.txt$')"
-  if [ -z "${sum_url}" ]; then
+  local sum_urls
+  sum_urls="$(printf '%s\n' "${RELEASE_JSON}" | grep -Eo 'https://github\.com/[^"]+' | grep -E 'SHA256SUMS.*\.txt$' || true)"
+  if [ -z "${sum_urls}" ]; then
     return 0
   fi
-  local sum_file="${TMPDIR_WORK}/SHA256SUMS.txt"
-  curl -fsSL -H "User-Agent: Grammeron-Installer" "${sum_url}" -o "${sum_file}"
-  local expected
-  expected="$(awk -v name="${file_name}" '$2 == name { print tolower($1); exit }' "${sum_file}")"
-  if [ -n "${expected}" ]; then
-    local actual
-    actual="$(shasum -a 256 "${file_path}" | awk '{ print tolower($1) }')"
-    if [ "${actual}" != "${expected}" ]; then
-      echo "ERROR: SHA-256 verification failed for ${file_name} (expected ${expected}, got ${actual})." >&2
-      exit 1
+  local idx=0
+  local sum_url
+  while IFS= read -r sum_url; do
+    [ -z "${sum_url}" ] && continue
+    idx=$((idx + 1))
+    local sum_file="${TMPDIR_WORK}/SHA256SUMS-${idx}.txt"
+    curl -fsSL -H "User-Agent: Grammeron-Installer" "${sum_url}" -o "${sum_file}"
+    local expected
+    expected="$(awk -v name="${file_name}" '$2 == name { print tolower($1); exit }' "${sum_file}")"
+    if [ -n "${expected}" ]; then
+      local actual
+      actual="$(shasum -a 256 "${file_path}" | awk '{ print tolower($1) }')"
+      if [ "${actual}" != "${expected}" ]; then
+        echo "ERROR: SHA-256 verification failed for ${file_name} (expected ${expected}, got ${actual})." >&2
+        exit 1
+      fi
+      echo "Verified SHA-256 for ${file_name}: ${actual}"
+      return 0
     fi
-    echo "Verified SHA-256 for ${file_name}: ${actual}"
-  fi
+  done <<< "${sum_urls}"
 }
 
 install_app_bundle() {

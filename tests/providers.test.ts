@@ -616,4 +616,53 @@ describe('Translation adapters', () => {
     expect(ollamaRes.ok).toBe(true);
     expect(ollamaFetch.mock.calls[0]?.[0]).toBe('http://localhost:11434/v1/models');
   });
+
+  it('does not leak local synonym suggestions onto OpenRouter and blocks AI "very much" synonyms', async () => {
+    const cleanOpenRouterFetch = vi.fn<typeof fetch>().mockResolvedValue(
+      mockJsonResponse({
+        choices: [{ message: { content: JSON.stringify({ issues: [] }) } }],
+      }),
+    );
+
+    const cleanRes = await dispatchCheckText(
+      'That is just wonderful. Thank you very much.',
+      'en-US',
+      {
+        ...DEFAULT_SETTINGS,
+        checkProvider: 'openrouter-check',
+        openRouterCheckApiKey: 'sk-or-test',
+        openRouterCheckModel: 'openrouter/free',
+      },
+      cleanOpenRouterFetch,
+    );
+    expect(cleanRes.ok).toBe(true);
+    expect(cleanRes.issues).toHaveLength(0);
+
+    const parsedAi = parseAiIssuesContent(
+      JSON.stringify({
+        issues: [
+          {
+            category: 'synonym',
+            original: 'very',
+            replacements: ['highly', 'extremely'],
+            message: 'Consider a synonym for "very".',
+          },
+          {
+            category: 'synonym',
+            original: 'fix',
+            replacements: ['resolve'],
+            message: 'Use a more formal verb.',
+          },
+        ],
+      }),
+      'Thank you very much. We will fix it.',
+      { idPrefix: 'or', ruleId: 'OPENROUTER_AI_CHECK', ruleDescription: 'OpenRouter' },
+    );
+    expect(parsedAi.ok).toBe(true);
+    if (parsedAi.ok) {
+      expect(parsedAi.issues).toHaveLength(1);
+      expect(parsedAi.issues[0].originalText).toBe('fix');
+      expect(parsedAi.issues[0].category).toBe('synonym');
+    }
+  });
 });

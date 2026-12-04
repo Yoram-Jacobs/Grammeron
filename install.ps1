@@ -19,20 +19,23 @@ function Verify-Sha256FromRelease {
         [Parameter(Mandatory = $true)][string]$FilePath,
         [Parameter(Mandatory = $true)][string]$AssetName
     )
-    $checksumAsset = $Release.assets | Where-Object { $_.name -match '^SHA256SUMS.*\.txt$' } | Select-Object -First 1
-    if (-not $checksumAsset) { return }
+    $checksumAssets = @($Release.assets | Where-Object { $_.name -match '^SHA256SUMS.*\.txt$' })
+    if ($checksumAssets.Count -eq 0) { return }
 
-    $sumFile = Join-Path $TempDir $checksumAsset.name
-    Invoke-WebRequest -Uri $checksumAsset.browser_download_url -OutFile $sumFile -Headers $Headers -UseBasicParsing
-    $line = Get-Content -Path $sumFile | Where-Object { $_ -match ("\b" + [Regex]::Escape($AssetName) + "$") } | Select-Object -First 1
-    if (-not $line) { return }
-
-    $expected = ($line -split '\s+')[0].Trim().ToLowerInvariant()
-    $actual = (Get-FileHash -Path $FilePath -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($actual -ne $expected) {
-        throw "SHA-256 verification failed for $AssetName! Expected $expected, got $actual."
+    foreach ($checksumAsset in $checksumAssets) {
+        $sumFile = Join-Path $TempDir $checksumAsset.name
+        Invoke-WebRequest -Uri $checksumAsset.browser_download_url -OutFile $sumFile -Headers $Headers -UseBasicParsing
+        $line = Get-Content -Path $sumFile | Where-Object { $_ -match ("(^|\s)" + [Regex]::Escape($AssetName) + "$") } | Select-Object -First 1
+        if ($line) {
+            $expected = ($line -split '\s+')[0].Trim().ToLowerInvariant()
+            $actual = (Get-FileHash -Path $FilePath -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -ne $expected) {
+                throw "SHA-256 verification failed for $AssetName! Expected $expected, got $actual."
+            }
+            Write-Host "Verified SHA-256 for ${AssetName}: $actual" -ForegroundColor Green
+            return
+        }
     }
-    Write-Host "Verified SHA-256 for ${AssetName}: $actual" -ForegroundColor Green
 }
 
 try {

@@ -169,8 +169,6 @@ const ALWAYS_SUGGEST_SYNONYMS = new Set([
   'nice',
   'big',
   'small',
-  'very',
-  'really',
   'thing',
   'things',
   'stuff',

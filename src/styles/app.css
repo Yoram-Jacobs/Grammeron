@@ -22,6 +22,10 @@
   --punctuation-bg: #fffbeb;
   --style: #6d28d9;
   --style-bg: #f5f3ff;
+  --synonym: #f97316;
+  --synonym-strong: #ea580c;
+  --synonym-text: #c2410c;
+  --synonym-bg: #fff7ed;
 
   --success: #15803d;
   --success-bg: #f0fdf4;
@@ -469,11 +473,12 @@ textarea:focus-visible {
 }
 
 .backdrop-mark.category-synonym {
-  text-decoration-color: #ea580c;
+  text-decoration-color: var(--synonym);
+  text-decoration-thickness: 2.5px;
 }
 
 .backdrop-mark.category-synonym.active {
-  background: rgba(234, 88, 12, 0.14);
+  background: rgba(249, 115, 22, 0.16);
 }
 
 /* Grammarly-style hover suggestion popover */
@@ -525,8 +530,9 @@ textarea:focus-visible {
 }
 
 .hover-popover-badge.category-synonym {
-  color: #c2410c;
-  background: rgba(234, 88, 12, 0.12);
+  color: var(--synonym-text);
+  background: #ffedd5;
+  border: 1px solid #fdba74;
 }
 
 .hover-popover-close {
@@ -602,7 +608,7 @@ textarea:focus-visible {
 }
 
 .hover-replacement-btn.category-synonym {
-  background: #ea580c;
+  background: var(--synonym);
 }
 
 .hover-replacement-btn:hover {
@@ -709,12 +715,16 @@ textarea:focus-visible {
 }
 
 .issue-underline.category-synonym {
-  text-decoration-color: #ea580c;
-  background: rgba(234, 88, 12, 0.08);
+  text-decoration-color: var(--synonym);
+  background: rgba(249, 115, 22, 0.10);
 }
 
 .issue-underline.selected {
   outline: 2px solid var(--accent-primary);
+}
+
+.issue-underline.category-synonym.selected {
+  outline: 2px solid var(--synonym);
 }
 
 .editor-footer {
@@ -809,6 +819,11 @@ textarea:focus-visible {
   box-shadow: 0 0 0 2px rgba(43, 62, 158, 0.14);
 }
 
+.issue-card.category-synonym.selected {
+  border-color: var(--synonym);
+  box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.18);
+}
+
 .issue-card-top {
   display: flex;
   align-items: center;
@@ -846,8 +861,9 @@ textarea:focus-visible {
 }
 
 .category-badge.category-synonym {
-  background: rgba(234, 88, 12, 0.12);
-  color: #c2410c;
+  background: #ffedd5;
+  color: var(--synonym-text);
+  border: 1px solid #fdba74;
 }
 
 .issue-rule-id {
@@ -896,8 +912,13 @@ textarea:focus-visible {
 }
 
 .ctx-target.category-synonym {
-  background: rgba(234, 88, 12, 0.14);
-  color: #c2410c;
+  background: rgba(249, 115, 22, 0.12);
+  color: #9a3412;
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-decoration-color: var(--synonym);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
 }
 
 .issue-message {
@@ -925,6 +946,18 @@ textarea:focus-visible {
 
 .replacement-pill:hover {
   background: var(--accent-primary);
+  color: #ffffff;
+}
+
+.replacement-pill.category-synonym {
+  border-color: #fdba74;
+  background: var(--synonym-bg);
+  color: var(--synonym-text);
+}
+
+.replacement-pill.category-synonym:hover {
+  background: var(--synonym);
+  border-color: var(--synonym);
   color: #ffffff;
 }
 

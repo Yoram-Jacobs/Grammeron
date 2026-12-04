@@ -50,7 +50,8 @@ function mergeWithDeterministicLocalChecks(
   }
 
   const deterministicLocal = localRes.issues.filter(
-    (issue) => issue.ruleId !== 'LOCAL_FUZZY_SPELLING',
+    (issue) =>
+      issue.ruleId !== 'LOCAL_FUZZY_SPELLING' && issue.ruleId !== 'LOCAL_SYNONYM_SUGGESTION',
   );
   const primary = preferLocalFirst ? deterministicLocal : providerRes.issues;
   const secondary = preferLocalFirst ? providerRes.issues : deterministicLocal;

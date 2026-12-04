@@ -167,6 +167,66 @@ function expectsAn(nextWordRaw: string): boolean {
   return /^[aeiou]/.test(word);
 }
 
+const PROTECTED_SYNONYM_COLLOCATIONS: Record<string, string[]> = {
+  very: [
+    'very much',
+    'very well',
+    'thank you very much',
+    'the very',
+    'not very',
+    'so very',
+    'very own',
+    'very first',
+    'very last',
+    'very same',
+    'very best',
+  ],
+  really: ['really well', 'not really'],
+  good: [
+    'good morning',
+    'good afternoon',
+    'good evening',
+    'good night',
+    'good luck',
+    'good job',
+    'good idea',
+    'as good as',
+  ],
+  bad: ['too bad', 'not bad', 'my bad'],
+  big: ['big deal', 'no big deal'],
+  make: ['make sure', 'make sense'],
+};
+
+function isProtectedSynonymCollocation(text: string, offset: number, word: string): boolean {
+  const lower = word.toLowerCase();
+  const phrases = PROTECTED_SYNONYM_COLLOCATIONS[lower];
+  if (!phrases) return false;
+
+  const windowStart = Math.max(0, offset - 32);
+  const windowEnd = Math.min(text.length, offset + word.length + 32);
+  const localWindow = text.slice(windowStart, windowEnd).toLowerCase();
+  const relStart = offset - windowStart;
+  const relEnd = relStart + word.length;
+
+  for (const phrase of phrases) {
+    let searchFrom = 0;
+    while (searchFrom < localWindow.length) {
+      const idx = localWindow.indexOf(phrase, searchFrom);
+      if (idx === -1) break;
+      const beforeChar = idx === 0 ? ' ' : localWindow[idx - 1];
+      const afterChar =
+        idx + phrase.length >= localWindow.length ? ' ' : localWindow[idx + phrase.length];
+      if (!/[a-z0-9]/.test(beforeChar) && !/[a-z0-9]/.test(afterChar)) {
+        if (relStart >= idx && relEnd <= idx + phrase.length) {
+          return true;
+        }
+      }
+      searchFrom = idx + 1;
+    }
+  }
+  return false;
+}
+
 export function runLocalBasicCheck(text: string, language: string): CheckTextResponse {
   if (!text.trim()) {
     return {
@@ -652,6 +712,9 @@ export function runLocalBasicCheck(text: string, language: string): CheckTextRes
     seenOnce.add(token.lower);
 
     if (!isRepeated && !isAlwaysSynonymCandidate(token.lower)) {
+      continue;
+    }
+    if (isProtectedSynonymCollocation(text, token.index, token.word)) {
       continue;
     }
 

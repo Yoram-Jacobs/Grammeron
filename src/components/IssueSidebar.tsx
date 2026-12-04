@@ -262,7 +262,7 @@ export const IssueSidebar: React.FC<IssueSidebarProps> = ({
                   <article
                     key={issue.id}
                     role="listitem"
-                    className={`issue-card ${isSelected ? 'selected' : ''}`}
+                    className={`issue-card category-${issue.category} ${isSelected ? 'selected' : ''}`}
                     onClick={() => onSelectIssue(issue.id)}
                   >
                     <div className="issue-card-top">
@@ -292,7 +292,7 @@ export const IssueSidebar: React.FC<IssueSidebarProps> = ({
                           <button
                             key={`${issue.id}-rep-${rIdx}`}
                             type="button"
-                            className="replacement-pill"
+                            className={`replacement-pill category-${issue.category}`}
                             onClick={(e) => {
                               e.stopPropagation();
                               onAcceptSuggestion(issue.id, rep);
