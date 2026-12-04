@@ -3,6 +3,15 @@ dist/
 dist-electron/
 release/
 release-*/
+release-android/
+android/app/build/
+android/build/
+android/.gradle/
+android/local.properties
+*.apk
+*.aab
+*.keystore
+*.jks
 *.zip
 *.log
 .env

@@ -48,6 +48,12 @@ curl -fsSL https://raw.githubusercontent.com/Yoram-Jacobs/Grammeron/main/install
 
 ---
 
+## התקנה ב-Android (קובץ APK)
+
+הורד את קובץ ה-APK (`Grammeron-v1.0.2-android.apk` או הגרסה האחרונה) ישירות מתוך [GitHub Releases](https://github.com/Yoram-Jacobs/Grammeron/releases/latest) בטלפון האנדרואיד שלך ופתח אותו להתקנה (אשר **התקנת אפליקציות לא מוכרות** בהגדרות כשתתבקש).
+
+---
+
 ## אימות סכומי ביקורת (Checksums)
 
 השווה את הקובץ שהורדת מול הקובץ המפורסם `SHA256SUMS.txt` בתוך [Releases](https://github.com/Yoram-Jacobs/Grammeron/releases/latest):
@@ -120,6 +126,12 @@ What it does:
 - If a prebuilt `.dmg` is not yet attached to a release, cleanly builds `Grammeron.app` into `/Applications` inside a temporary folder (requires Node.js 20+) and removes temporary build files automatically
 
 > **macOS Gatekeeper note:** If macOS reports an unidentified developer on an unsigned open-source build, right-click **Grammeron.app** in `/Applications` and choose **Open**.
+
+---
+
+## Install on Android (APK)
+
+Download `Grammeron-v1.0.2-android.apk` (or the latest release `.apk`) directly from [GitHub Releases](https://github.com/Yoram-Jacobs/Grammeron/releases/latest) on your Android phone and open it to install (allow **Install unknown apps** when prompted).
 
 ---
 

@@ -1,7 +1,15 @@
+import {
+  sanitizeSettings,
+  validateCheckTextRequest,
+  validateExternalOpenUrl,
+  validateTestTarget,
+  validateTranscribeAudioRequest,
+  validateTranslateRequest,
+} from '../../electron/ipcValidation';
+import { dispatchCloudTranscribeAudio } from '../../electron/providers/cloudStt';
+import { createProviderDispatcher } from '../../electron/providers/dispatcher';
 import { copyToClipboard } from '../utils/clipboard';
 import { type GrammeronBridge } from '../shared/desktopContract';
-import { DEFAULT_CHECK_LANGUAGES } from '../shared/languages';
-import { runLocalBasicCheck } from '../shared/localChecker';
 import { DEFAULT_SETTINGS, type AppSettings } from '../shared/types';
 
 export type { GrammeronBridge };
@@ -12,84 +20,124 @@ declare global {
   }
 }
 
-let browserFallbackSettings: AppSettings = { ...DEFAULT_SETTINGS };
+const MOBILE_SETTINGS_STORAGE_KEY = 'grammeron.mobile.settings.v1';
+const mobileDispatcher = createProviderDispatcher();
+
+function readStoredSettings(): AppSettings {
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const raw = window.localStorage.getItem(MOBILE_SETTINGS_STORAGE_KEY);
+      if (raw) {
+        return sanitizeSettings(JSON.parse(raw));
+      }
+    } catch {
+      // Ignore malformed localStorage state and fall back cleanly.
+    }
+  }
+  return { ...DEFAULT_SETTINGS };
+}
+
+function writeStoredSettings(next: AppSettings): AppSettings {
+  const sanitized = sanitizeSettings(next);
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      window.localStorage.setItem(MOBILE_SETTINGS_STORAGE_KEY, JSON.stringify(sanitized));
+    } catch {
+      // Ignore storage quota errors cleanly.
+    }
+  }
+  return sanitized;
+}
 
 export function createGrammeronBridge(): GrammeronBridge {
   if (typeof window !== 'undefined' && window.grammeron) {
     return window.grammeron;
   }
 
+  let cachedSettings: AppSettings = readStoredSettings();
+  let activeCheckController: AbortController | null = null;
+
   return {
     async checkText(request) {
-      const effective = request.settings ?? browserFallbackSettings;
-      if (effective.checkProvider === 'local-basic') {
-        return runLocalBasicCheck(request.text, request.language);
-      }
-      if (effective.offlineOnly) {
+      const validated = validateCheckTextRequest(request);
+      if (!validated.ok) {
         return {
           ok: false,
-          providerId: effective.checkProvider,
-          providerLabel: 'External Checking Disabled',
+          providerId: cachedSettings.checkProvider,
+          providerLabel: 'Input Validation',
           isExternal: false,
           issues: [],
-          error: {
-            code: 'offline_mode',
-            message: 'Offline-Only Mode is enabled.',
-            actionHint: 'Switch to Built-in Local Basic Checker or disable Offline-Only Mode.',
-          },
+          error: { code: 'validation_error', message: validated.message },
         };
       }
-      return {
-        ok: false,
-        providerId: effective.checkProvider,
-        providerLabel: 'Desktop Bridge Unavailable',
-        isExternal: false,
-        issues: [],
-        error: {
-          code: 'provider_error',
-          message: 'External providers require the Grammeron desktop app runtime.',
-          actionHint: 'Run Grammeron via Electron, or select Built-in Local Basic Checker.',
-        },
-      };
+      if (activeCheckController) {
+        activeCheckController.abort();
+      }
+      const controller = new AbortController();
+      activeCheckController = controller;
+      try {
+        const effective = validated.value.settings ?? cachedSettings;
+        return await mobileDispatcher.dispatchCheckText(
+          validated.value.text,
+          validated.value.language,
+          effective,
+          fetch,
+          controller.signal,
+        );
+      } finally {
+        if (activeCheckController === controller) {
+          activeCheckController = null;
+        }
+      }
     },
 
     async translateText(request) {
-      const effective = request.settings ?? browserFallbackSettings;
-      return {
-        ok: false,
-        providerId: effective.translateProvider,
-        providerLabel: 'Desktop Bridge Unavailable',
-        isExternal: false,
-        sourceLang: request.sourceLang,
-        targetLang: request.targetLang,
-        error: {
-          code: 'provider_error',
-          message: 'Translation providers require the Grammeron desktop app runtime.',
-          actionHint: 'Launch Grammeron via Electron to run translation requests.',
-        },
-      };
+      const validated = validateTranslateRequest(request);
+      if (!validated.ok) {
+        return {
+          ok: false,
+          providerId: cachedSettings.translateProvider,
+          providerLabel: 'Input Validation',
+          isExternal: false,
+          sourceLang: request.sourceLang,
+          targetLang: request.targetLang,
+          error: { code: 'validation_error', message: validated.message },
+        };
+      }
+      const effective = validated.value.settings ?? cachedSettings;
+      return mobileDispatcher.dispatchTranslateText(
+        validated.value.text,
+        validated.value.sourceLang,
+        validated.value.targetLang,
+        effective,
+      );
     },
 
-    async listCheckLanguages() {
-      return DEFAULT_CHECK_LANGUAGES;
+    async listCheckLanguages(settings) {
+      const effective = settings ? sanitizeSettings(settings) : cachedSettings;
+      return mobileDispatcher.dispatchListCheckLanguages(effective);
     },
 
     async getSettings() {
-      return { ...browserFallbackSettings };
+      cachedSettings = readStoredSettings();
+      return { ...cachedSettings };
     },
 
     async saveSettings(settings) {
-      browserFallbackSettings = { ...settings };
-      return { ...browserFallbackSettings };
+      cachedSettings = writeStoredSettings(settings);
+      return { ...cachedSettings };
     },
 
-    async testConnection() {
-      return {
-        ok: false,
-        providerLabel: 'Desktop Bridge Unavailable',
-        message: 'Connection tests run inside the Electron main process.',
-        code: 'desktop_only',
-      };
+    async testConnection(target, settings) {
+      if (!validateTestTarget(target)) {
+        return {
+          ok: false,
+          providerLabel: 'Validation',
+          message: 'Invalid test target.',
+        };
+      }
+      const effective = settings ? sanitizeSettings(settings) : cachedSettings;
+      return mobileDispatcher.dispatchTestConnection(target, effective);
     },
 
     async copyText(text) {
@@ -97,11 +145,12 @@ export function createGrammeronBridge(): GrammeronBridge {
     },
 
     async openExternal(url) {
-      if (typeof window !== 'undefined') {
-        window.open(url, '_blank', 'noopener,noreferrer');
-        return true;
+      const safeUrl = validateExternalOpenUrl(url);
+      if (!safeUrl || typeof window === 'undefined') {
+        return false;
       }
-      return false;
+      window.open(safeUrl, '_blank', 'noopener,noreferrer');
+      return true;
     },
 
     async getOllamaStatus() {
@@ -112,29 +161,43 @@ export function createGrammeronBridge(): GrammeronBridge {
       return {
         ok: false,
         status: { installed: false, running: false, models: [] },
-        message: 'Local Ollama management requires the desktop app runtime.',
+        message: 'Automatic local Ollama startup is only supported on desktop. On Android, point Ollama URL to a reachable network host.',
       };
     },
 
     async installOllama() {
-      return { ok: false, message: 'Automatic install requires the desktop app runtime.' };
+      return { ok: false, message: 'Automatic Ollama install requires the desktop app.' };
     },
 
     async pullOllamaModel() {
-      return { ok: false, message: 'Model download requires the desktop app runtime.' };
+      return { ok: false, message: 'Downloading Ollama models requires the desktop app.' };
     },
 
     onOllamaPullProgress() {
       return () => undefined;
     },
 
-    async transcribeAudio() {
+    async transcribeAudio(request) {
+      const validated = validateTranscribeAudioRequest(request);
+      if (!validated.ok) {
+        return {
+          ok: false,
+          providerLabel: 'Input Validation',
+          error: { code: 'validation_error', message: validated.message },
+        };
+      }
+      const effective = validated.value.settings ?? cachedSettings;
+      const cloudRes = await dispatchCloudTranscribeAudio(validated.value, effective);
+      if (cloudRes) {
+        return cloudRes;
+      }
       return {
         ok: false,
-        providerLabel: 'Desktop Bridge Unavailable',
+        providerLabel: 'Mobile Dictation',
         error: {
-          code: 'provider_error',
-          message: 'Speech-to-text dictation runs inside the Electron desktop app.',
+          code: 'not_configured',
+          message:
+            'On Android, configure Gemini, Groq, or OpenAI with an API key for in-app voice dictation (or use the microphone key on your phone keyboard).',
         },
       };
     },

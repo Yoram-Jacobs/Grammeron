@@ -1621,3 +1621,60 @@ textarea:focus-visible {
   color: var(--accent-primary);
   font-weight: 700;
 }
+
+/* Mobile & Android WebView responsive layout */
+@media (max-width: 640px) {
+  .app-header {
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 10px;
+    gap: 10px;
+  }
+
+  .brand-subtitle {
+    display: none;
+  }
+
+  .mode-tabs {
+    width: 100%;
+    order: 3;
+  }
+
+  .mode-tab {
+    flex: 1;
+    justify-content: center;
+    padding: 7px 8px;
+  }
+
+  .app-main {
+    padding: 10px 10px calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .pane-toolbar,
+  .translate-header,
+  .translate-box-header {
+    padding: 10px 12px;
+  }
+
+  .editor-textarea,
+  .editor-backdrop {
+    padding: 14px;
+    font-size: 16px;
+  }
+
+  .translate-grid {
+    padding: 10px;
+    gap: 10px;
+  }
+
+  .translate-box {
+    min-height: 210px;
+  }
+
+  .modal-backdrop {
+    padding: 10px;
+  }
+
+  .modal-card {
+    max-height: 94vh;
+    border-radius: var(--radius-md);
+  }
+}

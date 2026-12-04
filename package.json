@@ -18,15 +18,20 @@
     "start": "npm run build && electron .",
     "package:win": "npm run build && npx electron-builder --win",
     "package:mac": "npm run build && npx electron-builder --mac",
-    "package:linux": "npm run build && npx electron-builder --linux"
+    "package:linux": "npm run build && npx electron-builder --linux",
+    "sync:android": "npm run build && npx cap sync android",
+    "package:android": "npm run sync:android && cd android && gradlew.bat assembleDebug"
   },
   "dependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
     "@huggingface/transformers": "^4.3.2",
     "lucide-react": "^0.475.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.6.3",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.2.0",
     "@types/node": "^22.13.0",
