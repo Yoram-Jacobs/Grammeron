@@ -308,25 +308,24 @@ jobs:
               PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
               clean archive
 
-            cat <<EOF | sed 's/^            //' > build/ios/ExportOptions.plist
-            <?xml version="1.0" encoding="UTF-8"?>
-            <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-            <plist version="1.0">
-            <dict>
-              <key>method</key>
-              <string>${EXPORT_METHOD}</string>
-              <key>signingStyle</key>
-              <string>manual</string>
-              <key>teamID</key>
-              <string>${TEAM_ID}</string>
-              <key>provisioningProfiles</key>
-              <dict>
-                <key>app.grammeron.mobile</key>
-                <string>${PROFILE_NAME}</string>
-              </dict>
-            </dict>
-            </plist>
-            EOF
+            printf '%s\n' \
+              '<?xml version="1.0" encoding="UTF-8"?>' \
+              '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
+              '<plist version="1.0">' \
+              '<dict>' \
+              '  <key>method</key>' \
+              "  <string>${EXPORT_METHOD}</string>" \
+              '  <key>signingStyle</key>' \
+              '  <string>manual</string>' \
+              '  <key>teamID</key>' \
+              "  <string>${TEAM_ID}</string>" \
+              '  <key>provisioningProfiles</key>' \
+              '  <dict>' \
+              '    <key>app.grammeron.mobile</key>' \
+              "    <string>${PROFILE_NAME}</string>" \
+              '  </dict>' \
+              '</dict>' \
+              '</plist>' > build/ios/ExportOptions.plist
 
             xcodebuild -exportArchive \
               -archivePath build/ios/Grammeron.xcarchive \
