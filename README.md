@@ -54,6 +54,12 @@ curl -fsSL https://raw.githubusercontent.com/Yoram-Jacobs/Grammeron/main/install
 
 ---
 
+## התקנה ב-iPhone / iPad (קובץ IPA)
+
+הורד את קובץ ה-IPA (`Grammeron-v1.0.2-ios-unsigned.ipa` או הגרסה החתומה) מתוך [GitHub Releases](https://github.com/Yoram-Jacobs/Grammeron/releases/latest) והתקן אותו באמצעות [AltStore](https://altstore.io/) או [Sideloadly](https://sideloadly.io/) (או דרך TestFlight כאשר מוגדרת חתימת Apple Developer).
+
+---
+
 ## אימות סכומי ביקורת (Checksums)
 
 השווה את הקובץ שהורדת מול הקובץ המפורסם `SHA256SUMS.txt` בתוך [Releases](https://github.com/Yoram-Jacobs/Grammeron/releases/latest):
@@ -132,6 +138,12 @@ What it does:
 ## Install on Android (APK)
 
 Download `Grammeron-v1.0.2-android.apk` (or the latest release `.apk`) directly from [GitHub Releases](https://github.com/Yoram-Jacobs/Grammeron/releases/latest) on your Android phone and open it to install (allow **Install unknown apps** when prompted).
+
+---
+
+## Install on iPhone / iPad (IPA)
+
+Download `Grammeron-v1.0.2-ios-unsigned.ipa` (or signed `.ipa`) from [GitHub Releases](https://github.com/Yoram-Jacobs/Grammeron/releases/latest) and install it via [AltStore](https://altstore.io/) or [Sideloadly](https://sideloadly.io/) (or via TestFlight once Apple Developer signing secrets are configured in GitHub Secrets).
 
 ---
 

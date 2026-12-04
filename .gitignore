@@ -10,6 +10,10 @@ android/.gradle/
 android/local.properties
 *.apk
 *.aab
+*.ipa
+*.xcarchive
+*.mobileprovision
+*.p12
 *.keystore
 *.jks
 *.zip

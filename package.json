@@ -20,11 +20,14 @@
     "package:mac": "npm run build && npx electron-builder --mac",
     "package:linux": "npm run build && npx electron-builder --linux",
     "sync:android": "npm run build && npx cap sync android",
+    "sync:ios": "npm run build && npx cap sync ios",
+    "sync:mobile": "npm run build && npx cap sync",
     "package:android": "npm run sync:android && cd android && gradlew.bat assembleDebug"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.3",
     "@capacitor/core": "^8.6.3",
+    "@capacitor/ios": "^8.6.3",
     "@huggingface/transformers": "^4.3.2",
     "lucide-react": "^0.475.0",
     "react": "^18.3.1",
