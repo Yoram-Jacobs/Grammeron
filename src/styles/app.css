@@ -327,7 +327,7 @@ textarea:focus-visible {
 @media (max-width: 940px) {
   .write-layout {
     grid-template-columns: 1fr;
-    grid-template-rows: minmax(360px, auto) auto;
+    grid-template-rows: auto auto;
   }
 }
 
@@ -1256,7 +1256,11 @@ textarea:focus-visible {
 
 .modal-body {
   padding: 18px 20px;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -1622,6 +1626,53 @@ textarea:focus-visible {
   font-weight: 700;
 }
 
+/* Mobile & WebView vertical scrolling (after base rules, before 640px phone refinements) */
+@media (max-width: 940px), (max-height: 620px) {
+  html,
+  body,
+  #root {
+    height: auto;
+    min-height: 100%;
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .app-shell {
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
+  .app-main {
+    flex: 1 0 auto;
+    overflow: visible;
+  }
+
+  .write-layout {
+    flex: 1 0 auto;
+  }
+
+  .editor-pane {
+    min-height: 320px;
+  }
+
+  .issue-sidebar {
+    overflow: visible;
+  }
+
+  .issues-list {
+    flex: none;
+    overflow: visible;
+    padding-right: 0;
+  }
+
+  .translate-pane {
+    flex: 1 0 auto;
+    overflow: visible;
+  }
+}
+
 /* Mobile & Android WebView responsive layout */
 @media (max-width: 640px) {
   .app-header {
@@ -1660,13 +1711,17 @@ textarea:focus-visible {
     font-size: 16px;
   }
 
+  .editor-pane {
+    min-height: 280px;
+  }
+
   .translate-grid {
     padding: 10px;
     gap: 10px;
   }
 
   .translate-box {
-    min-height: 210px;
+    min-height: 200px;
   }
 
   .modal-backdrop {
@@ -1674,7 +1729,8 @@ textarea:focus-visible {
   }
 
   .modal-card {
-    max-height: 94vh;
+    max-height: 92vh;
+    max-height: 92dvh;
     border-radius: var(--radius-md);
   }
 }
