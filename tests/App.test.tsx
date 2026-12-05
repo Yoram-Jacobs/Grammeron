@@ -375,4 +375,21 @@ describe('Grammeron App UI', () => {
     expect(container.querySelector('.app-shell')).toHaveAttribute('dir', 'rtl');
     expect(screen.getByRole('button', { name: /open settings/i })).toHaveTextContent('הגדרות');
   });
+
+  it('omits "Local until checked" in the editor strip when a cloud provider is active', async () => {
+    const bridge = createMockBridge({
+      getSettings: async () => ({
+        ...DEFAULT_SETTINGS,
+        checkProvider: 'gemini-check',
+        offlineOnly: false,
+      }),
+    });
+
+    render(<App bridge={bridge} />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Google Gemini AI/i)).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/Local until checked/i)).not.toBeInTheDocument();
+  });
 });
