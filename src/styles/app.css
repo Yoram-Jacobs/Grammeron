@@ -106,6 +106,9 @@ textarea:focus-visible {
 .app-shell {
   display: flex;
   flex-direction: column;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   height: 100%;
   min-height: 100vh;
 }
@@ -154,7 +157,10 @@ textarea:focus-visible {
 .mode-tab {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 7px;
+  min-width: 0;
+  text-align: center;
   border: none;
   background: transparent;
   color: var(--text-secondary);
@@ -179,7 +185,10 @@ textarea:focus-visible {
 .header-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .status-pill {
@@ -288,6 +297,8 @@ textarea:focus-visible {
 .select-control,
 .text-input {
   height: 34px;
+  max-width: 100%;
+  min-width: 0;
   padding: 0 10px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
@@ -300,7 +311,13 @@ textarea:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+  max-width: 100%;
   color: var(--text-secondary);
+}
+
+.inline-field .select-control {
+  flex: 1 1 auto;
 }
 
 .field-label-sm {
@@ -311,6 +328,9 @@ textarea:focus-visible {
 /* Main Workspace */
 .app-main {
   flex: 1;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   min-height: 0;
   padding: 16px 20px;
   display: flex;
@@ -318,6 +338,9 @@ textarea:focus-visible {
 
 .write-layout {
   flex: 1;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1.45fr) minmax(320px, 1fr);
@@ -326,7 +349,7 @@ textarea:focus-visible {
 
 @media (max-width: 940px) {
   .write-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto auto;
   }
 }
@@ -340,6 +363,9 @@ textarea:focus-visible {
   box-shadow: var(--shadow-sm);
   display: flex;
   flex-direction: column;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   min-height: 0;
 }
 
@@ -349,6 +375,7 @@ textarea:focus-visible {
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
+  min-width: 0;
   padding: 12px 16px;
   border-bottom: 1px solid var(--border-color);
   background: var(--bg-muted);
@@ -361,12 +388,16 @@ textarea:focus-visible {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .privacy-strip {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
+  min-width: 0;
   padding: 7px 16px;
   background: var(--bg-subtle);
   border-bottom: 1px solid var(--border-color);
@@ -730,7 +761,9 @@ textarea:focus-visible {
 .editor-footer {
   display: flex;
   align-items: center;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-width: 0;
   padding: 9px 16px;
   border-top: 1px solid var(--border-color);
   font-size: 12px;
@@ -751,6 +784,7 @@ textarea:focus-visible {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 10px;
 }
 
@@ -971,6 +1005,7 @@ textarea:focus-visible {
 .issue-card-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   padding-top: 2px;
 }
@@ -1096,16 +1131,17 @@ textarea:focus-visible {
 
 .translate-grid {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 16px;
   padding: 16px;
 }
 
 @media (max-width: 860px) {
   .translate-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -1114,6 +1150,7 @@ textarea:focus-visible {
   border-radius: var(--radius-md);
   display: flex;
   flex-direction: column;
+  min-width: 0;
   min-height: 280px;
   background: var(--bg-surface);
 }
@@ -1122,7 +1159,9 @@ textarea:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
+  min-width: 0;
   padding: 10px 14px;
   border-bottom: 1px solid var(--border-color);
   background: var(--bg-muted);
@@ -1139,7 +1178,10 @@ textarea:focus-visible {
 .box-header-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .translate-textarea {
@@ -1172,7 +1214,9 @@ textarea:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 10px;
+  min-width: 0;
   padding: 10px 14px;
   border-top: 1px solid var(--border-color);
   font-size: 12px;
@@ -1350,13 +1394,13 @@ textarea:focus-visible {
 
 .form-row-2 {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
 }
 
 @media (max-width: 600px) {
   .form-row-2 {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -1459,7 +1503,10 @@ textarea:focus-visible {
 .ollama-action-group {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .ollama-model-ready,
@@ -1584,6 +1631,10 @@ textarea:focus-visible {
   right: 0;
   z-index: 40;
   min-width: 150px;
+  max-width: calc(100vw - 24px);
+  max-height: min(65vh, 400px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   background: var(--bg-surface);
   border: 1px solid var(--border-strong);
   border-radius: 10px;
@@ -1628,33 +1679,51 @@ textarea:focus-visible {
 
 /* Mobile & WebView vertical scrolling (after base rules, before 640px phone refinements) */
 @media (max-width: 940px), (max-height: 620px) {
-  html,
-  body,
-  #root {
+  html {
+    width: 100%;
     height: auto;
     min-height: 100%;
-    overflow-x: hidden;
-    overflow-y: auto;
+    overflow-x: clip;
+    overflow-y: visible;
     -webkit-overflow-scrolling: touch;
   }
 
+  body,
+  #root {
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    min-height: 100%;
+    overflow: visible;
+  }
+
   .app-shell {
+    width: 100%;
+    max-width: 100%;
     height: auto;
     min-height: 100vh;
     min-height: 100dvh;
+    overflow-x: clip;
   }
 
   .app-main {
     flex: 1 0 auto;
+    padding: 12px max(12px, env(safe-area-inset-right, 0px)) calc(14px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
     overflow: visible;
   }
 
   .write-layout {
     flex: 1 0 auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
   }
 
   .editor-pane {
-    min-height: 320px;
+    min-height: 0;
+  }
+
+  .editor-surface {
+    min-height: 200px;
   }
 
   .issue-sidebar {
@@ -1671,12 +1740,22 @@ textarea:focus-visible {
     flex: 1 0 auto;
     overflow: visible;
   }
+
+  .translate-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Prevent iOS WKWebView/Safari auto-zoom when focusing inputs or selects */
+  .select-control,
+  .text-input {
+    font-size: 16px;
+  }
 }
 
 /* Mobile & Android WebView responsive layout */
 @media (max-width: 640px) {
   .app-header {
-    padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 10px;
+    padding: calc(10px + env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) 10px max(12px, env(safe-area-inset-left, 0px));
     gap: 10px;
   }
 
@@ -1696,7 +1775,7 @@ textarea:focus-visible {
   }
 
   .app-main {
-    padding: 10px 10px calc(12px + env(safe-area-inset-bottom, 0px));
+    padding: 10px max(10px, env(safe-area-inset-right, 0px)) calc(14px + env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-left, 0px));
   }
 
   .pane-toolbar,
@@ -1705,14 +1784,44 @@ textarea:focus-visible {
     padding: 10px 12px;
   }
 
+  .pane-toolbar .btn {
+    padding: 6px 10px;
+  }
+
+  .toolbar-group {
+    width: 100%;
+    gap: 6px;
+  }
+
+  .toolbar-group .inline-field {
+    flex: 1 1 130px;
+  }
+
+  .toolbar-group .select-control {
+    width: 100%;
+  }
+
+  .translate-lang-bar {
+    width: 100%;
+    gap: 6px;
+  }
+
+  .translate-lang-bar .inline-field {
+    flex: 1 1 110px;
+  }
+
+  .translate-lang-bar .select-control {
+    width: 100%;
+  }
+
+  .editor-surface {
+    min-height: 175px;
+  }
+
   .editor-textarea,
   .editor-backdrop {
     padding: 14px;
     font-size: 16px;
-  }
-
-  .editor-pane {
-    min-height: 280px;
   }
 
   .translate-grid {
@@ -1721,16 +1830,21 @@ textarea:focus-visible {
   }
 
   .translate-box {
-    min-height: 200px;
+    min-height: 175px;
+  }
+
+  .translate-textarea {
+    padding: 12px;
+    font-size: 16px;
   }
 
   .modal-backdrop {
-    padding: 10px;
+    padding: calc(10px + env(safe-area-inset-top, 0px)) max(10px, env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-left, 0px));
   }
 
   .modal-card {
     max-height: 92vh;
-    max-height: 92dvh;
+    max-height: calc(100dvh - 20px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
     border-radius: var(--radius-md);
   }
 }
