@@ -256,7 +256,7 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
           </span>
         ) : (
           <span>
-            <em>{t.translateAction}</em> → <strong>{providerMeta.label}</strong>.
+            <strong>{providerMeta.label}</strong>
           </span>
         )}
       </div>

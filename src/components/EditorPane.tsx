@@ -416,7 +416,7 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
           </span>
         ) : (
           <span>
-            <em>{t.checkText}</em> → <strong>{providerMeta.label}</strong>.
+            <strong>{providerMeta.label}</strong>
           </span>
         )}
       </div>

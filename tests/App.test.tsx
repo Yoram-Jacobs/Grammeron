@@ -392,6 +392,7 @@ describe('Grammeron App UI', () => {
       expect(screen.getByText(/Google Gemini AI/i)).toBeInTheDocument();
     });
     expect(screen.queryByText(/Local until checked/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Check Text →/i)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: /translate/i }));
     await waitFor(() => {
@@ -399,5 +400,6 @@ describe('Grammeron App UI', () => {
     });
     expect(screen.queryByText(/Requires network/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Text stays local until you click/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Translate →/i)).not.toBeInTheDocument();
   });
 });
