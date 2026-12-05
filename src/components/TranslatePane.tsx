@@ -256,7 +256,6 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
           </span>
         ) : (
           <span>
-            <strong>{t.translateNetworkPrefix}</strong> {t.translateNetworkDesc}{' '}
             <em>{t.translateAction}</em> → <strong>{providerMeta.label}</strong>.
           </span>
         )}

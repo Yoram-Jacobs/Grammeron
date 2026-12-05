@@ -376,11 +376,12 @@ describe('Grammeron App UI', () => {
     expect(screen.getByRole('button', { name: /open settings/i })).toHaveTextContent('הגדרות');
   });
 
-  it('omits "Local until checked" in the editor strip when a cloud provider is active', async () => {
+  it('omits redundant local-until text in Editor and Translator when cloud providers are active', async () => {
     const bridge = createMockBridge({
       getSettings: async () => ({
         ...DEFAULT_SETTINGS,
         checkProvider: 'gemini-check',
+        translateProvider: 'gemini-translate',
         offlineOnly: false,
       }),
     });
@@ -391,5 +392,12 @@ describe('Grammeron App UI', () => {
       expect(screen.getByText(/Google Gemini AI/i)).toBeInTheDocument();
     });
     expect(screen.queryByText(/Local until checked/i)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: /translate/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Google Gemini AI/i)).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/Requires network/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Text stays local until you click/i)).not.toBeInTheDocument();
   });
 });
