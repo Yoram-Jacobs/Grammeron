@@ -2,10 +2,12 @@ import {
   sanitizeSettings,
   validateCheckTextRequest,
   validateExternalOpenUrl,
+  validateSynthesizeSpeechRequest,
   validateTestTarget,
   validateTranscribeAudioRequest,
   validateTranslateRequest,
 } from '../../electron/ipcValidation';
+import { dispatchCloudSynthesizeSpeech } from '../../electron/providers/cloudTts';
 import { dispatchCloudTranscribeAudio } from '../../electron/providers/cloudStt';
 import { createProviderDispatcher } from '../../electron/providers/dispatcher';
 import { copyToClipboard } from '../utils/clipboard';
@@ -198,6 +200,30 @@ export function createGrammeronBridge(): GrammeronBridge {
           code: 'not_configured',
           message:
             'On Android, configure Gemini, Groq, or OpenAI with an API key for in-app voice dictation (or use the microphone key on your phone keyboard).',
+        },
+      };
+    },
+
+    async synthesizeSpeech(request) {
+      const validated = validateSynthesizeSpeechRequest(request);
+      if (!validated.ok) {
+        return {
+          ok: false,
+          providerLabel: 'Input Validation',
+          error: { code: 'validation_error', message: validated.message },
+        };
+      }
+      const effective = validated.value.settings ?? cachedSettings;
+      const cloudRes = await dispatchCloudSynthesizeSpeech(validated.value, effective);
+      if (cloudRes) {
+        return cloudRes;
+      }
+      return {
+        ok: false,
+        providerLabel: 'Cloud TTS',
+        error: {
+          code: 'not_configured',
+          message: 'No cloud TTS API key is configured.',
         },
       };
     },

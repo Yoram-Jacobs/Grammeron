@@ -239,3 +239,18 @@ export interface TranscribeAudioResponse {
   providerLabel: string;
   error?: ProviderError;
 }
+
+export interface SynthesizeSpeechRequest {
+  text: string;
+  language: string;
+  settings?: AppSettings;
+}
+
+export interface SynthesizeSpeechResponse {
+  ok: boolean;
+  providerLabel: string;
+  audioBase64?: string;
+  mimeType?: string;
+  sampleRate?: number;
+  error?: ProviderError;
+}

@@ -6,6 +6,8 @@ import type {
   LanguageOption,
   OllamaPullProgress,
   OllamaStatus,
+  SynthesizeSpeechRequest,
+  SynthesizeSpeechResponse,
   TranscribeAudioRequest,
   TranscribeAudioResponse,
   TranslateRequest,
@@ -27,6 +29,7 @@ export const DESKTOP_CHANNELS = {
   ollamaPull: 'grammeron:ollama-pull',
   ollamaPullProgress: 'grammeron:ollama-pull-progress',
   transcribeAudio: 'grammeron:transcribe-audio',
+  synthesizeSpeech: 'grammeron:synthesize-speech',
 } as const;
 
 export type DesktopChannelMap = typeof DESKTOP_CHANNELS;
@@ -54,4 +57,5 @@ export interface GrammeronBridge {
   ) => Promise<{ ok: boolean; message: string }>;
   onOllamaPullProgress: (listener: (progress: OllamaPullProgress) => void) => () => void;
   transcribeAudio: (request: TranscribeAudioRequest) => Promise<TranscribeAudioResponse>;
+  synthesizeSpeech?: (request: SynthesizeSpeechRequest) => Promise<SynthesizeSpeechResponse>;
 }

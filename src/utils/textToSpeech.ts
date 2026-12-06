@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { TextToSpeech } from '@capacitor-community/text-to-speech';
 import { resolveTextPresentation } from '../shared/languages';
+import type { SynthesizeSpeechResponse } from '../shared/types';
 
 const SHORT_TO_BCP47: Record<string, string> = {
   en: 'en-US',
@@ -25,10 +26,12 @@ const SHORT_TO_BCP47: Record<string, string> = {
 };
 
 let activeSessionId = 0;
+let activeAudioCtx: AudioContext | null = null;
+let activeAudioSource: AudioBufferSourceNode | null = null;
 
 /**
- * Resolves a BCP-47 locale tag suitable for OS/native TTS engines from the
- * selected language code and text content.
+ * Resolves a BCP-47 locale tag suitable for OS/native and cloud TTS engines
+ * from the selected language code and text content.
  */
 export function resolveTtsLanguage(code: string, text = ''): string {
   const presentation = resolveTextPresentation(code, text);
@@ -113,8 +116,28 @@ export function isTtsSupported(): boolean {
   );
 }
 
+function stopWebAudioPlayback(): void {
+  if (activeAudioSource) {
+    try {
+      activeAudioSource.onended = null;
+      activeAudioSource.stop();
+      activeAudioSource.disconnect();
+    } catch {
+      // Ignore already-stopped source errors.
+    }
+    activeAudioSource = null;
+  }
+  if (activeAudioCtx) {
+    const ctx = activeAudioCtx;
+    activeAudioCtx = null;
+    void ctx.close().catch(() => undefined);
+  }
+}
+
 export async function stopSpeaking(): Promise<void> {
   activeSessionId += 1;
+  stopWebAudioPlayback();
+
   if (Capacitor.isNativePlatform()) {
     try {
       await TextToSpeech.stop();
@@ -133,9 +156,97 @@ export async function stopSpeaking(): Promise<void> {
   }
 }
 
+function decodeBase64ToUint8Array(base64: string): Uint8Array {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+async function playCloudAudio(
+  res: SynthesizeSpeechResponse,
+  sessionId: number,
+  onEnd?: () => void,
+  onError?: (message: string) => void,
+): Promise<boolean> {
+  if (!res.ok || !res.audioBase64) return false;
+  if (sessionId !== activeSessionId) return true;
+
+  const AudioCtxCtor =
+    typeof window !== 'undefined'
+      ? (window.AudioContext ??
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext)
+      : undefined;
+
+  if (!AudioCtxCtor) {
+    onError?.('Audio playback is unavailable in this environment.');
+    return false;
+  }
+
+  try {
+    const bytes = decodeBase64ToUint8Array(res.audioBase64);
+    const mime = (res.mimeType ?? '').toLowerCase();
+    const isRawPcm16 = mime.includes('audio/l16') || mime.includes('codec=pcm');
+
+    const ctx = new AudioCtxCtor();
+    activeAudioCtx = ctx;
+    if (ctx.state === 'suspended') {
+      await ctx.resume();
+    }
+
+    let audioBuffer: AudioBuffer;
+    if (isRawPcm16) {
+      const sampleRate = res.sampleRate ?? 24_000;
+      const sampleCount = Math.floor(bytes.byteLength / 2);
+      const view = new DataView(bytes.buffer, bytes.byteOffset, sampleCount * 2);
+      audioBuffer = ctx.createBuffer(1, sampleCount, sampleRate);
+      const channel = audioBuffer.getChannelData(0);
+      for (let i = 0; i < sampleCount; i += 1) {
+        channel[i] = view.getInt16(i * 2, true) / 32768;
+      }
+    } else {
+      const copy = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+      audioBuffer = await ctx.decodeAudioData(copy as ArrayBuffer);
+    }
+
+    if (sessionId !== activeSessionId) {
+      stopWebAudioPlayback();
+      return true;
+    }
+
+    const source = ctx.createBufferSource();
+    source.buffer = audioBuffer;
+    source.connect(ctx.destination);
+    activeAudioSource = source;
+
+    source.onended = () => {
+      if (sessionId !== activeSessionId) return;
+      stopWebAudioPlayback();
+      onEnd?.();
+    };
+
+    source.start(0);
+    return true;
+  } catch (err) {
+    stopWebAudioPlayback();
+    if (sessionId === activeSessionId) {
+      onError?.(err instanceof Error ? err.message : 'Failed to play synthesized audio.');
+    }
+    return false;
+  }
+}
+
+export type CloudTtsSynthesizer = (args: {
+  text: string;
+  language: string;
+}) => Promise<SynthesizeSpeechResponse>;
+
 export interface SpeakTextOptions {
   text: string;
   language: string;
+  synthesizeCloud?: CloudTtsSynthesizer;
   onEnd?: () => void;
   onError?: (message: string) => void;
 }
@@ -157,6 +268,52 @@ function pickBestWebVoice(
   );
 }
 
+async function waitForWebVoices(
+  synth: SpeechSynthesis,
+  timeoutMs = 250,
+): Promise<SpeechSynthesisVoice[]> {
+  const immediate = synth.getVoices();
+  if (immediate.length > 0 || typeof synth.addEventListener !== 'function') {
+    return immediate;
+  }
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      synth.removeEventListener('voiceschanged', finish);
+      clearTimeout(timer);
+      resolve(synth.getVoices());
+    };
+    const timer = setTimeout(finish, timeoutMs);
+    synth.addEventListener('voiceschanged', finish);
+  });
+}
+
+async function tryCloudFallback(
+  options: SpeakTextOptions,
+  cleaned: string,
+  bcp47: string,
+  sessionId: number,
+): Promise<{ handled: boolean; errorMessage?: string }> {
+  if (!options.synthesizeCloud) {
+    return { handled: false };
+  }
+  const cloudRes = await options.synthesizeCloud({ text: cleaned, language: bcp47 });
+  if (sessionId !== activeSessionId) {
+    return { handled: true };
+  }
+  if (cloudRes.ok && cloudRes.audioBase64) {
+    const played = await playCloudAudio(cloudRes, sessionId, options.onEnd, options.onError);
+    return { handled: played };
+  }
+  if (cloudRes.error && cloudRes.error.code !== 'not_configured') {
+    return { handled: false, errorMessage: cloudRes.error.message };
+  }
+  return { handled: false };
+}
+
 export async function speakText(options: SpeakTextOptions): Promise<void> {
   const cleaned = options.text.trim();
   if (!cleaned) {
@@ -169,37 +326,76 @@ export async function speakText(options: SpeakTextOptions): Promise<void> {
   const bcp47 = resolveTtsLanguage(options.language, cleaned);
 
   if (Capacitor.isNativePlatform()) {
+    let nativeSupported = true;
     try {
-      await TextToSpeech.speak({
-        text: cleaned,
-        lang: bcp47,
-        rate: 1.0,
-        pitch: 1.0,
-        volume: 1.0,
-        category: 'playback',
-      });
-      if (sessionId === activeSessionId) {
-        options.onEnd?.();
+      const check = await TextToSpeech.isLanguageSupported({ lang: bcp47 });
+      nativeSupported = check.supported;
+    } catch {
+      nativeSupported = true;
+    }
+
+    if (nativeSupported) {
+      try {
+        await TextToSpeech.speak({
+          text: cleaned,
+          lang: bcp47,
+          rate: 1.0,
+          pitch: 1.0,
+          volume: 1.0,
+          category: 'playback',
+        });
+        if (sessionId === activeSessionId) {
+          options.onEnd?.();
+        }
+        return;
+      } catch {
+        // Fall through to cloud TTS if native engine fails for this language.
       }
-    } catch (err) {
-      if (sessionId === activeSessionId) {
-        options.onError?.(
-          err instanceof Error ? err.message : 'Native text-to-speech playback failed.',
-        );
-      }
+    }
+
+    const cloud = await tryCloudFallback(options, cleaned, bcp47, sessionId);
+    if (cloud.handled) return;
+    if (sessionId === activeSessionId) {
+      options.onError?.(
+        cloud.errorMessage ??
+          `No native voice installed for ${bcp47}. Install the language voice pack on your device or configure a Gemini/OpenAI API key in Settings.`,
+      );
     }
     return;
   }
 
   if (!isTtsSupported()) {
-    options.onError?.('Text-to-speech is not supported in this environment.');
+    const cloud = await tryCloudFallback(options, cleaned, bcp47, sessionId);
+    if (cloud.handled) return;
+    if (sessionId === activeSessionId) {
+      options.onError?.(
+        cloud.errorMessage ?? 'Text-to-speech is not supported in this environment.',
+      );
+    }
     return;
   }
 
   const synth = window.speechSynthesis;
-  const chunks = splitTextForSpeech(cleaned);
-  const voices = synth.getVoices();
+  const voices = await waitForWebVoices(synth);
+  if (sessionId !== activeSessionId) return;
+
   const voice = pickBestWebVoice(voices, bcp47);
+
+  // If the OS has voices loaded (e.g. Russian-only Windows OneCore) and none match the
+  // target language, prefer cloud neural TTS so every language speaks naturally.
+  if (!voice && voices.length > 0) {
+    const cloud = await tryCloudFallback(options, cleaned, bcp47, sessionId);
+    if (cloud.handled) return;
+    if (sessionId === activeSessionId) {
+      options.onError?.(
+        cloud.errorMessage ??
+          `No local OS voice installed for ${bcp47}. Add a Gemini or OpenAI API key in Settings (or install the ${bcp47} speech pack in system settings).`,
+      );
+    }
+    return;
+  }
+
+  const chunks = splitTextForSpeech(cleaned);
 
   const speakChunk = (index: number): void => {
     if (sessionId !== activeSessionId) return;
@@ -221,14 +417,20 @@ export async function speakText(options: SpeakTextOptions): Promise<void> {
 
     utterance.onerror = (event) => {
       if (sessionId !== activeSessionId) return;
-      // Ignore intentional interruption/cancellation errors
       if (event.error === 'interrupted' || event.error === 'canceled') {
         options.onEnd?.();
         return;
       }
-      options.onError?.(
-        event.error ? `Speech synthesis error: ${event.error}` : 'Text-to-speech playback failed.',
-      );
+      // If local Web SpeechSynthesis fails, try cloud neural TTS before surfacing an error.
+      void tryCloudFallback(options, cleaned, bcp47, sessionId).then((cloud) => {
+        if (cloud.handled || sessionId !== activeSessionId) return;
+        options.onError?.(
+          cloud.errorMessage ??
+            (event.error
+              ? `Speech synthesis error: ${event.error}`
+              : 'Text-to-speech playback failed.'),
+        );
+      });
     };
 
     synth.speak(utterance);

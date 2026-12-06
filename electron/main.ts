@@ -23,6 +23,7 @@ import {
   isLoopbackOllamaUrl,
   pullOllamaModel,
 } from './providers/ollamaManager';
+import { dispatchCloudSynthesizeSpeech } from './providers/cloudTts';
 import { dispatchTranscribeAudio } from './providers/stt';
 import { DESKTOP_CHANNELS } from '../src/shared/desktopContract';
 import { getUiStrings, type UiLanguageCode } from '../src/shared/i18n';
@@ -34,6 +35,7 @@ import {
   validateOllamaBaseUrl,
   validateOllamaModelName,
   validateTestTarget,
+  validateSynthesizeSpeechRequest,
   validateTranscribeAudioRequest,
   validateTranslateRequest,
 } from './ipcValidation';
@@ -359,6 +361,30 @@ function registerIpcHandlers(): void {
     }
     const effective = validated.value.settings ?? (await loadSettings());
     return dispatchTranscribeAudio(validated.value, effective);
+  });
+
+  handleTrustedIpc(DESKTOP_CHANNELS.synthesizeSpeech, async (_event, payload: unknown) => {
+    const validated = validateSynthesizeSpeechRequest(payload);
+    if (!validated.ok) {
+      return {
+        ok: false,
+        providerLabel: 'Input Validation',
+        error: { code: 'validation_error', message: validated.message },
+      };
+    }
+    const effective = validated.value.settings ?? (await loadSettings());
+    const cloudRes = await dispatchCloudSynthesizeSpeech(validated.value, effective);
+    if (cloudRes) {
+      return cloudRes;
+    }
+    return {
+      ok: false,
+      providerLabel: 'Cloud TTS',
+      error: {
+        code: 'not_configured',
+        message: 'No cloud TTS API key is configured.',
+      },
+    };
   });
 }
 

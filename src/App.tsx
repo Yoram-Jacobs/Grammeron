@@ -613,6 +613,11 @@ export const App: React.FC<AppProps> = ({ bridge: injectedBridge, initialText = 
                   errorMessage: res.error?.message,
                 };
               }}
+              onSynthesizeSpeech={
+                bridge.synthesizeSpeech
+                  ? (req) => bridge.synthesizeSpeech!({ ...req, settings })
+                  : undefined
+              }
             />
 
             <IssueSidebar
@@ -671,6 +676,11 @@ export const App: React.FC<AppProps> = ({ bridge: injectedBridge, initialText = 
                 errorMessage: res.error?.message,
               };
             }}
+            onSynthesizeSpeech={
+              bridge.synthesizeSpeech
+                ? (req) => bridge.synthesizeSpeech!({ ...req, settings })
+                : undefined
+            }
           />
         )}
       </main>

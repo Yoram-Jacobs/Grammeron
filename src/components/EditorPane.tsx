@@ -28,7 +28,7 @@ import {
   type RecordedAudioPayload,
 } from '../utils/audioRecorder';
 import { copyToClipboard } from '../utils/clipboard';
-import { speakText, stopSpeaking } from '../utils/textToSpeech';
+import { speakText, stopSpeaking, type CloudTtsSynthesizer } from '../utils/textToSpeech';
 
 export interface EditorPaneProps {
   text: string;
@@ -58,6 +58,7 @@ export interface EditorPaneProps {
   onTranscribeAudio?: (
     payload: RecordedAudioPayload,
   ) => Promise<{ ok: boolean; text?: string; errorMessage?: string }>;
+  onSynthesizeSpeech?: CloudTtsSynthesizer;
 }
 
 export const EditorPane: React.FC<EditorPaneProps> = ({
@@ -86,6 +87,7 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
   uiStrings,
   requiredAudioFormat,
   onTranscribeAudio,
+  onSynthesizeSpeech,
 }) => {
   const t = uiStrings ?? getUiStrings('en');
   const [copied, setCopied] = useState(false);
@@ -280,6 +282,7 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
     await speakText({
       text,
       language: checkLanguage,
+      synthesizeCloud: onSynthesizeSpeech,
       onEnd: () => setIsSpeaking(false),
       onError: (msg) => {
         setIsSpeaking(false);

@@ -8,6 +8,7 @@ import {
   DEFAULT_SETTINGS,
   type AppSettings,
   type CheckTextRequest,
+  type SynthesizeSpeechRequest,
   type TranscribeAudioRequest,
   type TranslateRequest,
 } from '../src/shared/types';
@@ -238,6 +239,31 @@ export function validateTranscribeAudioRequest(
       audioBase64,
       mimeType,
       pcm16k,
+      language,
+      settings: obj.settings ? sanitizeSettings(obj.settings) : undefined,
+    },
+  };
+}
+
+export function validateSynthesizeSpeechRequest(
+  payload: unknown,
+): { ok: true; value: SynthesizeSpeechRequest } | { ok: false; message: string } {
+  if (!payload || typeof payload !== 'object') {
+    return { ok: false, message: 'Invalid speech synthesis payload.' };
+  }
+  const obj = payload as Record<string, unknown>;
+  const text = typeof obj.text === 'string' ? obj.text.trim() : '';
+  if (!text) {
+    return { ok: false, message: 'Text is required for speech synthesis.' };
+  }
+  if (text.length > 5_000) {
+    return { ok: false, message: 'Text exceeds maximum length (5,000 characters) for cloud TTS.' };
+  }
+  const language = typeof obj.language === 'string' ? obj.language.slice(0, 32) : 'auto';
+  return {
+    ok: true,
+    value: {
+      text,
       language,
       settings: obj.settings ? sanitizeSettings(obj.settings) : undefined,
     },

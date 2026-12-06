@@ -21,6 +21,7 @@ const CHANNELS: DesktopChannelMap = {
   ollamaPull: 'grammeron:ollama-pull',
   ollamaPullProgress: 'grammeron:ollama-pull-progress',
   transcribeAudio: 'grammeron:transcribe-audio',
+  synthesizeSpeech: 'grammeron:synthesize-speech',
 };
 
 const api: GrammeronBridge = {
@@ -44,6 +45,7 @@ const api: GrammeronBridge = {
     };
   },
   transcribeAudio: (request) => ipcRenderer.invoke(CHANNELS.transcribeAudio, request),
+  synthesizeSpeech: (request) => ipcRenderer.invoke(CHANNELS.synthesizeSpeech, request),
 };
 
 contextBridge.exposeInMainWorld('grammeron', api);
