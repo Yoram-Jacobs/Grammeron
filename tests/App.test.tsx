@@ -431,8 +431,19 @@ describe('Grammeron App UI', () => {
   });
 
   it('reads aloud in Editor and Translator using Web SpeechSynthesis and supports Stop', async () => {
-    const speakMock = vi.fn();
-    const cancelMock = vi.fn();
+    const synthMock = {
+      speaking: false,
+      pending: false,
+      speak: vi.fn((_u: unknown) => {
+        synthMock.speaking = true;
+      }),
+      cancel: vi.fn(() => {
+        synthMock.speaking = false;
+      }),
+      getVoices: () => [],
+    };
+    const speakMock = synthMock.speak;
+    const cancelMock = synthMock.cancel;
     class MockUtterance {
       text: string;
       lang = '';
@@ -446,11 +457,7 @@ describe('Grammeron App UI', () => {
     vi.stubGlobal('SpeechSynthesisUtterance', MockUtterance);
     Object.defineProperty(window, 'speechSynthesis', {
       configurable: true,
-      value: {
-        speak: speakMock,
-        cancel: cancelMock,
-        getVoices: () => [],
-      },
+      value: synthMock,
     });
 
     try {

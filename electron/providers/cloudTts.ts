@@ -5,7 +5,7 @@ import type {
 } from '../../src/shared/types';
 import { validateHttpUrl } from '../ipcValidation';
 
-const GEMINI_TTS_MODEL = 'gemini-2.5-flash-preview-tts';
+const GEMINI_TTS_MODELS = ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts'] as const;
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 function bytesToBase64(bytes: Uint8Array): string {
@@ -28,12 +28,13 @@ function parseSampleRate(mimeType?: string): number {
   return Number.isFinite(parsed) && parsed >= 8_000 && parsed <= 96_000 ? parsed : 24_000;
 }
 
-async function synthesizeWithGemini(
+async function synthesizeWithGeminiModel(
+  model: string,
   req: SynthesizeSpeechRequest,
   apiKey: string,
   fetchFn: typeof fetch,
-): Promise<SynthesizeSpeechResponse> {
-  const providerLabel = `Google Gemini TTS (${GEMINI_TTS_MODEL})`;
+): Promise<SynthesizeSpeechResponse & { retryableModelError?: boolean }> {
+  const providerLabel = `Google Gemini TTS (${model})`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 30_000);
 
@@ -44,7 +45,7 @@ async function synthesizeWithGemini(
 
   try {
     const res = await fetchFn(
-      `${GEMINI_API_BASE}/${encodeURIComponent(GEMINI_TTS_MODEL)}:generateContent`,
+      `${GEMINI_API_BASE}/${encodeURIComponent(model)}:generateContent`,
       {
         method: 'POST',
         headers: {
@@ -87,6 +88,7 @@ async function synthesizeWithGemini(
       return {
         ok: false,
         providerLabel,
+        retryableModelError: res.status === 404 || res.status === 400,
         error: {
           code: res.status === 401 || res.status === 403 ? 'auth_error' : 'provider_error',
           message: `Gemini TTS failed: ${detail}`,
@@ -137,6 +139,25 @@ async function synthesizeWithGemini(
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function synthesizeWithGemini(
+  req: SynthesizeSpeechRequest,
+  apiKey: string,
+  fetchFn: typeof fetch,
+): Promise<SynthesizeSpeechResponse> {
+  let lastResult: SynthesizeSpeechResponse = {
+    ok: false,
+    providerLabel: 'Google Gemini TTS',
+    error: { code: 'provider_error', message: 'Gemini TTS failed.' },
+  };
+  for (const model of GEMINI_TTS_MODELS) {
+    const res = await synthesizeWithGeminiModel(model, req, apiKey, fetchFn);
+    if (res.ok) return res;
+    lastResult = res;
+    if (!res.retryableModelError) break;
+  }
+  return lastResult;
 }
 
 async function synthesizeWithOpenAi(

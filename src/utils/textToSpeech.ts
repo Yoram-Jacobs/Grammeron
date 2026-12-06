@@ -149,11 +149,21 @@ export async function stopSpeaking(): Promise<void> {
 
   if (typeof window !== 'undefined' && typeof window.speechSynthesis !== 'undefined') {
     try {
-      window.speechSynthesis.cancel();
+      if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+        window.speechSynthesis.cancel();
+      }
     } catch {
       // Ignore cancel errors in restricted environments.
     }
   }
+}
+
+function getAudioContextConstructor(): typeof AudioContext | undefined {
+  if (typeof window === 'undefined') return undefined;
+  return (
+    window.AudioContext ??
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+  );
 }
 
 function decodeBase64ToUint8Array(base64: string): Uint8Array {
@@ -168,19 +178,15 @@ function decodeBase64ToUint8Array(base64: string): Uint8Array {
 async function playCloudAudio(
   res: SynthesizeSpeechResponse,
   sessionId: number,
+  prewarmedCtx?: AudioContext | null,
   onEnd?: () => void,
   onError?: (message: string) => void,
 ): Promise<boolean> {
   if (!res.ok || !res.audioBase64) return false;
   if (sessionId !== activeSessionId) return true;
 
-  const AudioCtxCtor =
-    typeof window !== 'undefined'
-      ? (window.AudioContext ??
-          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext)
-      : undefined;
-
-  if (!AudioCtxCtor) {
+  const AudioCtxCtor = getAudioContextConstructor();
+  if (!AudioCtxCtor && !prewarmedCtx) {
     onError?.('Audio playback is unavailable in this environment.');
     return false;
   }
@@ -190,7 +196,7 @@ async function playCloudAudio(
     const mime = (res.mimeType ?? '').toLowerCase();
     const isRawPcm16 = mime.includes('audio/l16') || mime.includes('codec=pcm');
 
-    const ctx = new AudioCtxCtor();
+    const ctx = prewarmedCtx ?? new AudioCtxCtor!();
     activeAudioCtx = ctx;
     if (ctx.state === 'suspended') {
       await ctx.resume();
@@ -296,6 +302,7 @@ async function tryCloudFallback(
   cleaned: string,
   bcp47: string,
   sessionId: number,
+  prewarmedCtx?: AudioContext | null,
 ): Promise<{ handled: boolean; errorMessage?: string }> {
   if (!options.synthesizeCloud) {
     return { handled: false };
@@ -305,7 +312,13 @@ async function tryCloudFallback(
     return { handled: true };
   }
   if (cloudRes.ok && cloudRes.audioBase64) {
-    const played = await playCloudAudio(cloudRes, sessionId, options.onEnd, options.onError);
+    const played = await playCloudAudio(
+      cloudRes,
+      sessionId,
+      prewarmedCtx,
+      options.onEnd,
+      options.onError,
+    );
     return { handled: played };
   }
   if (cloudRes.error && cloudRes.error.code !== 'not_configured') {
@@ -321,8 +334,28 @@ export async function speakText(options: SpeakTextOptions): Promise<void> {
     return;
   }
 
+  // Create and unlock AudioContext synchronously while inside the user click gesture
+  // so cloud audio playback is never blocked after an async IPC/network round-trip.
+  let prewarmedCtx: AudioContext | null = null;
+  if (!Capacitor.isNativePlatform() && options.synthesizeCloud) {
+    const AudioCtxCtor = getAudioContextConstructor();
+    if (AudioCtxCtor) {
+      try {
+        prewarmedCtx = new AudioCtxCtor();
+        if (prewarmedCtx.state === 'suspended') {
+          void prewarmedCtx.resume().catch(() => undefined);
+        }
+      } catch {
+        prewarmedCtx = null;
+      }
+    }
+  }
+
   await stopSpeaking();
   const sessionId = activeSessionId;
+  if (prewarmedCtx) {
+    activeAudioCtx = prewarmedCtx;
+  }
   const bcp47 = resolveTtsLanguage(options.language, cleaned);
 
   if (Capacitor.isNativePlatform()) {
@@ -365,8 +398,9 @@ export async function speakText(options: SpeakTextOptions): Promise<void> {
   }
 
   if (!isTtsSupported()) {
-    const cloud = await tryCloudFallback(options, cleaned, bcp47, sessionId);
+    const cloud = await tryCloudFallback(options, cleaned, bcp47, sessionId, prewarmedCtx);
     if (cloud.handled) return;
+    stopWebAudioPlayback();
     if (sessionId === activeSessionId) {
       options.onError?.(
         cloud.errorMessage ?? 'Text-to-speech is not supported in this environment.',
@@ -381,19 +415,24 @@ export async function speakText(options: SpeakTextOptions): Promise<void> {
 
   const voice = pickBestWebVoice(voices, bcp47);
 
-  // If the OS has voices loaded (e.g. Russian-only Windows OneCore) and none match the
-  // target language, prefer cloud neural TTS so every language speaks naturally.
-  if (!voice && voices.length > 0) {
-    const cloud = await tryCloudFallback(options, cleaned, bcp47, sessionId);
+  // If no matching local OS voice is found (e.g. Russian-only Windows OneCore or empty
+  // Electron voice list), try cloud neural TTS first so every language speaks naturally.
+  if (!voice && (voices.length > 0 || options.synthesizeCloud)) {
+    const cloud = await tryCloudFallback(options, cleaned, bcp47, sessionId, prewarmedCtx);
     if (cloud.handled) return;
-    if (sessionId === activeSessionId) {
-      options.onError?.(
-        cloud.errorMessage ??
-          `No local OS voice installed for ${bcp47}. Add a Gemini or OpenAI API key in Settings (or install the ${bcp47} speech pack in system settings).`,
-      );
+    stopWebAudioPlayback();
+    if (voices.length > 0 || cloud.errorMessage) {
+      if (sessionId === activeSessionId) {
+        options.onError?.(
+          cloud.errorMessage ??
+            `No local OS voice installed for ${bcp47}. Add a Gemini or OpenAI API key in Settings (or install the ${bcp47} speech pack in system settings).`,
+        );
+      }
+      return;
     }
-    return;
   }
+
+  stopWebAudioPlayback();
 
   const chunks = splitTextForSpeech(cleaned);
 
