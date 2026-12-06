@@ -16,6 +16,17 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        debug {
+            def customDebugKeystore = System.getenv("GRAMMERON_DEBUG_KEYSTORE")
+            if (customDebugKeystore != null && !customDebugKeystore.isEmpty() && file(customDebugKeystore).exists()) {
+                storeFile file(customDebugKeystore)
+                storePassword "android"
+                keyAlias "androiddebugkey"
+                keyPassword "android"
+            }
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false
