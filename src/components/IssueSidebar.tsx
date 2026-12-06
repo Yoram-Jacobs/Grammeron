@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { extractContextWindow } from '../shared/textEngine';
 import { getUiStrings, type UiStrings } from '../shared/i18n';
+import { resolveTextPresentation } from '../shared/languages';
 import type { CheckIssue, IssueCategory, ProviderError } from '../shared/types';
 
 export interface IssueSidebarProps {
@@ -255,6 +256,10 @@ export const IssueSidebar: React.FC<IssueSidebarProps> = ({
             ) : (
               filteredIssues.map((issue) => {
                 const ctx = extractContextWindow(text, issue.offset, issue.length, 22);
+                const snippetPresentation = resolveTextPresentation(
+                  '',
+                  `${ctx.prefix}${issue.originalText}${ctx.suffix}`,
+                );
                 const isSelected = issue.id === selectedIssueId;
                 const primaryReplacement = issue.replacements[0];
 
@@ -274,7 +279,11 @@ export const IssueSidebar: React.FC<IssueSidebarProps> = ({
                       </span>
                     </div>
 
-                    <div className="issue-context-snippet">
+                    <div
+                      className="issue-context-snippet"
+                      dir={snippetPresentation.dir}
+                      lang={snippetPresentation.lang}
+                    >
                       {ctx.clippedStart && <span className="ctx-ellipsis">…</span>}
                       <span className="ctx-plain">{ctx.prefix}</span>
                       <mark className={`ctx-target category-${issue.category}`}>

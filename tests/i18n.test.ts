@@ -5,7 +5,11 @@ import {
   UI_LANGUAGE_OPTIONS,
 } from '../src/shared/i18n';
 
-import { DEFAULT_CHECK_LANGUAGES, TRANSLATE_LANGUAGES } from '../src/shared/languages';
+import {
+  DEFAULT_CHECK_LANGUAGES,
+  resolveTextPresentation,
+  TRANSLATE_LANGUAGES,
+} from '../src/shared/languages';
 
 describe('i18n connection test localization', () => {
   it('includes Thai across UI languages, check languages, and translate languages', () => {
@@ -113,5 +117,13 @@ describe('i18n connection test localization', () => {
         en,
       ),
     ).toBe('Endpoint returned HTTP 502. (88 ms)');
+  });
+
+  it('resolves Hebrew and Arabic script presentation metadata for clean OS font selection', () => {
+    expect(resolveTextPresentation('he-IL', 'שלום עולם')).toEqual({ dir: 'rtl', lang: 'he-IL' });
+    expect(resolveTextPresentation('auto', 'הצללה עקיפה')).toEqual({ dir: 'rtl', lang: 'he' });
+    expect(resolveTextPresentation('ar', 'مرحبا')).toEqual({ dir: 'rtl', lang: 'ar' });
+    expect(resolveTextPresentation('en-US', 'Hello world')).toEqual({ dir: 'ltr', lang: 'en-US' });
+    expect(resolveTextPresentation('auto', 'Hello world')).toEqual({ dir: 'ltr', lang: undefined });
   });
 });

@@ -43,7 +43,29 @@
 
   --font-ui: 'Inter', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
   --font-editor: 'Source Serif 4', 'Georgia', 'Cambria', 'Times New Roman', serif;
+  --font-rtl-he: 'Inter', 'Segoe UI', 'SF Pro Text', 'Arial Hebrew', 'Noto Sans Hebrew', 'Roboto', Arial, sans-serif;
+  --font-rtl-ar: 'Inter', 'Segoe UI', 'SF Pro Text', 'Noto Sans Arabic', 'Tahoma', 'Roboto', Arial, sans-serif;
   --font-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+}
+
+:is(
+    .editor-backdrop,
+    .editor-textarea,
+    .context-preview-body,
+    .issue-context-snippet,
+    .translate-textarea
+  ):is([lang='he'], [lang^='he-']) {
+  font-family: var(--font-rtl-he);
+}
+
+:is(
+    .editor-backdrop,
+    .editor-textarea,
+    .context-preview-body,
+    .issue-context-snippet,
+    .translate-textarea
+  ):is([lang='ar'], [lang^='ar-']) {
+  font-family: var(--font-rtl-ar);
 }
 
 *,

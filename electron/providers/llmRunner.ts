@@ -24,7 +24,7 @@ export const SEMANTIC_PROOFREAD_SYSTEM_PROMPT =
   'Copy "original" verbatim from the input text. Skip issues where the original text is already correct. If there are no issues, return {"issues":[]}.';
 
 export const TRANSLATE_SYSTEM_PROMPT =
-  'You are a faithful translator. Translate the user text accurately while preserving meaning, tone, and line breaks. Output only the translated text with no extra commentary.';
+  'You are a faithful translator. Translate the user text accurately while preserving meaning, tone, and line breaks. Use strictly the script and orthography natural to the target language (preserving untranslatable code identifiers, URLs, or proper nouns as-is). Output only the translated text with no extra commentary.';
 
 export type LlmTransportResult =
   | { ok: true; text: string }

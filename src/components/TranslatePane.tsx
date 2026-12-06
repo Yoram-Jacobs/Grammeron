@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { getUiStrings, type UiStrings } from '../shared/i18n';
 import {
-  isRtlLanguage,
+  resolveTextPresentation,
   supportsAutoDetectTranslation,
   TRANSLATE_LANGUAGES,
   TRANSLATE_TARGET_LANGUAGES,
@@ -138,6 +138,8 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
 
   const supportsAuto = supportsAutoDetectTranslation(translateProviderId);
   const transDesc = getTranslateProvider(translateProviderId);
+  const sourcePresentation = resolveTextPresentation(sourceLang, sourceText);
+  const outputPresentation = resolveTextPresentation(targetLang, translatedText);
   const providerMeta = {
     label: transDesc.shortLabel,
     external: !transDesc.alwaysLocal && !transDesc.requiresLocalOllama,
@@ -320,7 +322,8 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
             id="translate-source-input"
             aria-label="Translation source text"
             className="translate-textarea"
-            dir={isRtlLanguage(sourceLang) ? 'rtl' : 'ltr'}
+            dir={sourcePresentation.dir}
+            lang={sourcePresentation.lang}
             placeholder={t.translatePlaceholder}
             value={sourceText}
             onChange={(e) => onChangeSourceText(e.target.value)}
@@ -408,7 +411,8 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
             <textarea
               aria-label="Translated output"
               className="translate-textarea translate-output"
-              dir={isRtlLanguage(targetLang) ? 'rtl' : 'ltr'}
+              dir={outputPresentation.dir}
+              lang={outputPresentation.lang}
               value={translatedText}
               readOnly
             />

@@ -17,7 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { getUiStrings, type UiStrings } from '../shared/i18n';
-import { isRtlLanguage } from '../shared/languages';
+import { isRtlLanguage, resolveTextPresentation } from '../shared/languages';
 import { getCheckProvider } from '../shared/providerRegistry';
 import { buildAnnotatedSegments, computeTextStats } from '../shared/textEngine';
 import type { CheckIssue, CheckProviderId, LanguageOption } from '../shared/types';
@@ -111,7 +111,8 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
     () => buildAnnotatedSegments(text, openIssues, selectedIssueId),
     [text, openIssues, selectedIssueId],
   );
-  const isRtl = isRtlLanguage(checkLanguage) || /[\u0590-\u05FF]/.test(text);
+  const textPresentation = resolveTextPresentation(checkLanguage, text);
+  const isRtl = textPresentation.dir === 'rtl' || isRtlLanguage(checkLanguage);
 
   useEffect(() => {
     setHoveredPopover((prev) => {
@@ -426,6 +427,7 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
           ref={backdropRef}
           className={`editor-backdrop font-${fontSize}`}
           dir={isRtl ? 'rtl' : 'ltr'}
+          lang={textPresentation.lang}
           aria-hidden="true"
         >
           {segments.map((seg, index) =>
@@ -456,6 +458,7 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
             hoveredPopover ? 'has-hovered-issue' : ''
           }`}
           dir={isRtl ? 'rtl' : 'ltr'}
+          lang={textPresentation.lang}
           placeholder={t.editorPlaceholder}
           value={text}
           onChange={(e) => onChangeText(e.target.value)}
@@ -586,7 +589,12 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
           </div>
 
           {showContextPreview && (
-            <div className={`context-preview-body font-${fontSize}`} aria-label="Annotated text preview">
+            <div
+              className={`context-preview-body font-${fontSize}`}
+              dir={isRtl ? 'rtl' : 'ltr'}
+              lang={textPresentation.lang}
+              aria-label="Annotated text preview"
+            >
               {segments.map((seg, index) =>
                 seg.kind === 'plain' ? (
                   <React.Fragment key={`plain-${index}`}>{seg.text}</React.Fragment>

@@ -63,6 +63,41 @@ export function isRtlLanguage(code: string): boolean {
   return lower === 'he' || lower.startsWith('he-') || lower === 'ar' || lower.startsWith('ar-');
 }
 
+/**
+ * Resolves HTML `dir` and BCP-47 `lang` attributes from selected language code
+ * and sample text so browsers choose native Hebrew/Arabic fonts instead of
+ * falling back to incompatible Latin serif fonts.
+ */
+export function resolveTextPresentation(
+  code: string,
+  text = '',
+): { dir: 'rtl' | 'ltr'; lang?: string } {
+  const trimmed = code.trim();
+  const lower = trimmed.toLowerCase();
+  const hasHebrew = /[\u0590-\u05FF]/.test(text);
+  const hasArabic = /[\u0600-\u06FF]/.test(text);
+
+  if (lower === 'he' || lower.startsWith('he-')) {
+    return { dir: 'rtl', lang: trimmed };
+  }
+  if (lower === 'ar' || lower.startsWith('ar-')) {
+    return { dir: 'rtl', lang: trimmed };
+  }
+  if (hasHebrew && !hasArabic) {
+    return { dir: 'rtl', lang: 'he' };
+  }
+  if (hasArabic && !hasHebrew) {
+    return { dir: 'rtl', lang: 'ar' };
+  }
+  if (hasHebrew || hasArabic) {
+    return { dir: 'rtl', lang: hasHebrew ? 'he' : 'ar' };
+  }
+  return {
+    dir: isRtlLanguage(trimmed) ? 'rtl' : 'ltr',
+    lang: trimmed && lower !== 'auto' ? trimmed : undefined,
+  };
+}
+
 export const TRANSLATE_TARGET_LANGUAGES: LanguageOption[] = TRANSLATE_LANGUAGES.filter(
   (lang) => lang.code !== 'auto',
 );

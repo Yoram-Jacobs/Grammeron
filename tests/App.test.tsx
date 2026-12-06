@@ -402,4 +402,31 @@ describe('Grammeron App UI', () => {
     expect(screen.queryByText(/Text stays local until you click/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Translate →/i)).not.toBeInTheDocument();
   });
+
+  it('sets lang="he" and dir="rtl" on Hebrew translation output for proper font rendering', async () => {
+    const bridge = createMockBridge({
+      translateText: async (req) => ({
+        ok: true,
+        providerId: 'gemini-translate',
+        providerLabel: 'Google Gemini (gemini-2.5-flash)',
+        isExternal: true,
+        sourceLang: req.sourceLang,
+        targetLang: req.targetLang,
+        translatedText: 'הצללה עקיפה',
+      }),
+    });
+
+    render(<App bridge={bridge} />);
+    fireEvent.click(screen.getByRole('tab', { name: /translate/i }));
+    fireEvent.change(screen.getByLabelText(/target language/i), { target: { value: 'he' } });
+    fireEvent.change(screen.getByLabelText(/translation source text/i), {
+      target: { value: 'fold indirect AO' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^translate$/i }));
+
+    const output = await screen.findByLabelText(/translated output/i);
+    expect(output).toHaveAttribute('lang', 'he');
+    expect(output).toHaveAttribute('dir', 'rtl');
+    expect(output).toHaveValue('הצללה עקיפה');
+  });
 });
