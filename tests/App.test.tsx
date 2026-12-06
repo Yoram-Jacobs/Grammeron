@@ -429,4 +429,69 @@ describe('Grammeron App UI', () => {
     expect(output).toHaveAttribute('dir', 'rtl');
     expect(output).toHaveValue('הצללה עקיפה');
   });
+
+  it('reads aloud in Editor and Translator using Web SpeechSynthesis and supports Stop', async () => {
+    const speakMock = vi.fn();
+    const cancelMock = vi.fn();
+    class MockUtterance {
+      text: string;
+      lang = '';
+      voice: SpeechSynthesisVoice | null = null;
+      onend: (() => void) | null = null;
+      onerror: ((ev: { error?: string }) => void) | null = null;
+      constructor(text: string) {
+        this.text = text;
+      }
+    }
+    vi.stubGlobal('SpeechSynthesisUtterance', MockUtterance);
+    Object.defineProperty(window, 'speechSynthesis', {
+      configurable: true,
+      value: {
+        speak: speakMock,
+        cancel: cancelMock,
+        getVoices: () => [],
+      },
+    });
+
+    try {
+      const bridge = createMockBridge();
+      render(<App bridge={bridge} />);
+
+      const editorReadBtn = screen.getByRole('button', { name: /read aloud/i });
+      expect(editorReadBtn).toBeDisabled();
+
+      fireEvent.change(screen.getByLabelText(/document editor/i), {
+        target: { value: 'Hello Grammeron!' },
+      });
+      expect(editorReadBtn).not.toBeDisabled();
+
+      fireEvent.click(editorReadBtn);
+      await waitFor(() => {
+        expect(speakMock).toHaveBeenCalledTimes(1);
+      });
+      expect((speakMock.mock.calls[0][0] as MockUtterance).text).toBe('Hello Grammeron!');
+
+      const stopBtn = screen.getByRole('button', { name: /^stop$/i });
+      fireEvent.click(stopBtn);
+      await waitFor(() => {
+        expect(cancelMock).toHaveBeenCalled();
+      });
+
+      fireEvent.click(screen.getByRole('tab', { name: /translate/i }));
+      fireEvent.change(screen.getByLabelText(/translation source text/i), {
+        target: { value: 'Hello world' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /^translate$/i }));
+      await screen.findByDisplayValue('Hola mundo');
+
+      const readOutputBtn = screen.getByRole('button', { name: /read aloud translation/i });
+      fireEvent.click(readOutputBtn);
+      await waitFor(() => {
+        expect(speakMock).toHaveBeenCalledTimes(2);
+      });
+      expect((speakMock.mock.calls[1][0] as MockUtterance).text).toBe('Hola mundo');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

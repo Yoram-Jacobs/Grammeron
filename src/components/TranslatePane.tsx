@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   Square,
   Trash2,
+  Volume2,
 } from 'lucide-react';
 import { getUiStrings, type UiStrings } from '../shared/i18n';
 import {
@@ -29,6 +30,7 @@ import {
   type RecordedAudioPayload,
 } from '../utils/audioRecorder';
 import { copyToClipboard } from '../utils/clipboard';
+import { speakText, stopSpeaking } from '../utils/textToSpeech';
 
 export interface TranslatePaneProps {
   editorText: string;
@@ -88,6 +90,7 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
   const [replacedNotice, setReplacedNotice] = useState(false);
   const [isDictating, setIsDictating] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
+  const [speakingTarget, setSpeakingTarget] = useState<'source' | 'output' | null>(null);
   const [sttError, setSttError] = useState<string | null>(null);
   const copyTimerRef = useRef<number | null>(null);
   const replaceTimerRef = useRef<number | null>(null);
@@ -98,6 +101,7 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
       if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
       if (replaceTimerRef.current !== null) window.clearTimeout(replaceTimerRef.current);
       recordingRef.current?.cancel();
+      void stopSpeaking();
     };
   }, []);
 
@@ -134,6 +138,31 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
     } catch (err) {
       setSttError(err instanceof Error ? err.message : 'Could not access microphone.');
     }
+  };
+
+  const handleToggleSpeak = async (which: 'source' | 'output') => {
+    setSttError(null);
+    if (speakingTarget === which) {
+      setSpeakingTarget(null);
+      await stopSpeaking();
+      return;
+    }
+    const content = which === 'source' ? sourceText : translatedText;
+    const lang = which === 'source' ? sourceLang : targetLang;
+    if (!content.trim()) return;
+
+    setSpeakingTarget(which);
+    await speakText({
+      text: content,
+      language: lang,
+      onEnd: () => {
+        setSpeakingTarget((prev) => (prev === which ? null : prev));
+      },
+      onError: (msg) => {
+        setSpeakingTarget((prev) => (prev === which ? null : prev));
+        setSttError(msg);
+      },
+    });
   };
 
   const supportsAuto = supportsAutoDetectTranslation(translateProviderId);
@@ -298,6 +327,26 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
               )}
               <button
                 type="button"
+                className={`btn btn-ghost btn-xs btn-tts ${speakingTarget === 'source' ? 'speaking' : ''}`}
+                onClick={() => void handleToggleSpeak('source')}
+                disabled={!sourceText.trim() && speakingTarget !== 'source'}
+                title={speakingTarget === 'source' ? t.stop : t.readAloud}
+                aria-label={speakingTarget === 'source' ? t.stop : `${t.readAloud} source`}
+              >
+                {speakingTarget === 'source' ? (
+                  <>
+                    <Square size={12} aria-hidden="true" />
+                    <span>{t.stop}</span>
+                  </>
+                ) : (
+                  <>
+                    <Volume2 size={13} aria-hidden="true" />
+                    <span>{t.readAloud}</span>
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
                 className="btn btn-ghost btn-xs"
                 onClick={() => onChangeSourceText(editorText)}
                 disabled={!editorText}
@@ -358,6 +407,26 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
               {detectedSourceLang ? ` (${detectedSourceLang})` : ''}
             </span>
             <div className="box-header-actions">
+              <button
+                type="button"
+                className={`btn btn-ghost btn-xs btn-tts ${speakingTarget === 'output' ? 'speaking' : ''}`}
+                onClick={() => void handleToggleSpeak('output')}
+                disabled={!translatedText.trim() && speakingTarget !== 'output'}
+                title={speakingTarget === 'output' ? t.stop : t.readAloud}
+                aria-label={speakingTarget === 'output' ? t.stop : `${t.readAloud} translation`}
+              >
+                {speakingTarget === 'output' ? (
+                  <>
+                    <Square size={12} aria-hidden="true" />
+                    <span>{t.stop}</span>
+                  </>
+                ) : (
+                  <>
+                    <Volume2 size={13} aria-hidden="true" />
+                    <span>{t.readAloud}</span>
+                  </>
+                )}
+              </button>
               <button
                 type="button"
                 className="btn btn-ghost btn-xs"

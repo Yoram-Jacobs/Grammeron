@@ -1572,6 +1572,12 @@ textarea:focus-visible {
   border-color: #fca5a5;
 }
 
+.btn-tts.speaking {
+  background: var(--accent-tint);
+  color: var(--accent-primary);
+  border-color: #c7d2fe;
+}
+
 .stt-error-text {
   color: var(--danger);
   font-weight: 600;

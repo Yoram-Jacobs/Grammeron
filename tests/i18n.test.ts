@@ -42,8 +42,10 @@ describe('i18n connection test localization', () => {
     for (const option of UI_LANGUAGE_OPTIONS) {
       const t = getUiStrings(option.code);
       expect(t.clear.trim().length).toBeGreaterThan(0);
+      expect(t.readAloud.trim().length).toBeGreaterThan(0);
       if (option.code !== 'en') {
         expect(t.clear).not.toBe('Clear');
+        expect(t.readAloud).not.toBe('Read Aloud');
       }
       expect(t.connSuccess.trim().length).toBeGreaterThan(0);
       expect(t.connMissingKey.trim().length).toBeGreaterThan(0);

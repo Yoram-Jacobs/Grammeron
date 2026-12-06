@@ -14,6 +14,7 @@ import {
   Square,
   Trash2,
   Undo2,
+  Volume2,
   X,
 } from 'lucide-react';
 import { getUiStrings, type UiStrings } from '../shared/i18n';
@@ -27,6 +28,7 @@ import {
   type RecordedAudioPayload,
 } from '../utils/audioRecorder';
 import { copyToClipboard } from '../utils/clipboard';
+import { speakText, stopSpeaking } from '../utils/textToSpeech';
 
 export interface EditorPaneProps {
   text: string;
@@ -90,6 +92,7 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
   const [showContextPreview, setShowContextPreview] = useState(true);
   const [isDictating, setIsDictating] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
   const [sttError, setSttError] = useState<string | null>(null);
   const [hoveredPopover, setHoveredPopover] = useState<{
     issue: CheckIssue;
@@ -131,6 +134,7 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
         window.clearTimeout(copyTimerRef.current);
       }
       recordingRef.current?.cancel();
+      void stopSpeaking();
     };
   }, []);
 
@@ -264,6 +268,26 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
     }
   };
 
+  const handleToggleSpeak = async () => {
+    setSttError(null);
+    if (isSpeaking) {
+      setIsSpeaking(false);
+      await stopSpeaking();
+      return;
+    }
+    if (!text.trim()) return;
+    setIsSpeaking(true);
+    await speakText({
+      text,
+      language: checkLanguage,
+      onEnd: () => setIsSpeaking(false),
+      onError: (msg) => {
+        setIsSpeaking(false);
+        setSttError(msg);
+      },
+    });
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
       e.preventDefault();
@@ -346,6 +370,27 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
               )}
             </button>
           )}
+
+          <button
+            type="button"
+            className={`btn btn-secondary btn-tts ${isSpeaking ? 'speaking' : ''}`}
+            onClick={() => void handleToggleSpeak()}
+            disabled={!text.trim() && !isSpeaking}
+            title={isSpeaking ? t.stop : t.readAloud}
+            aria-label={isSpeaking ? t.stop : t.readAloud}
+          >
+            {isSpeaking ? (
+              <>
+                <Square size={14} aria-hidden="true" />
+                <span>{t.stop}</span>
+              </>
+            ) : (
+              <>
+                <Volume2 size={15} aria-hidden="true" />
+                <span>{t.readAloud}</span>
+              </>
+            )}
+          </button>
         </div>
 
         <div className="toolbar-group">
