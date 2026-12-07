@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { App } from '../src/App';
 import type { GrammeronBridge } from '../src/services/bridge';
@@ -448,6 +448,8 @@ describe('Grammeron App UI', () => {
       text: string;
       lang = '';
       voice: SpeechSynthesisVoice | null = null;
+      onboundary: ((ev: { name?: string; charIndex: number; charLength?: number }) => void) | null =
+        null;
       onend: (() => void) | null = null;
       onerror: ((ev: { error?: string }) => void) | null = null;
       constructor(text: string) {
@@ -462,7 +464,7 @@ describe('Grammeron App UI', () => {
 
     try {
       const bridge = createMockBridge();
-      render(<App bridge={bridge} />);
+      const { container } = render(<App bridge={bridge} />);
 
       const editorReadBtn = screen.getByRole('button', { name: /read aloud/i });
       expect(editorReadBtn).toBeDisabled();
@@ -476,13 +478,26 @@ describe('Grammeron App UI', () => {
       await waitFor(() => {
         expect(speakMock).toHaveBeenCalledTimes(1);
       });
-      expect((speakMock.mock.calls[0][0] as MockUtterance).text).toBe('Hello Grammeron!');
+      const firstUtterance = speakMock.mock.calls[0][0] as MockUtterance;
+      expect(firstUtterance.text).toBe('Hello Grammeron!');
+
+      await waitFor(() => {
+        expect(container.querySelector('[data-spoken-word="true"]')).toHaveTextContent('Hello');
+      });
+
+      act(() => {
+        firstUtterance.onboundary?.({ name: 'word', charIndex: 6, charLength: 9 });
+      });
+      await waitFor(() => {
+        expect(container.querySelector('[data-spoken-word="true"]')).toHaveTextContent('Grammeron');
+      });
 
       const stopBtn = screen.getByRole('button', { name: /^stop$/i });
       fireEvent.click(stopBtn);
       await waitFor(() => {
         expect(cancelMock).toHaveBeenCalled();
       });
+      expect(container.querySelector('[data-spoken-word="true"]')).toBeNull();
 
       fireEvent.click(screen.getByRole('tab', { name: /translate/i }));
       fireEvent.change(screen.getByLabelText(/translation source text/i), {
@@ -496,7 +511,14 @@ describe('Grammeron App UI', () => {
       await waitFor(() => {
         expect(speakMock).toHaveBeenCalledTimes(2);
       });
-      expect((speakMock.mock.calls[1][0] as MockUtterance).text).toBe('Hola mundo');
+      const outUtterance = speakMock.mock.calls[1][0] as MockUtterance;
+      expect(outUtterance.text).toBe('Hola mundo');
+      act(() => {
+        outUtterance.onboundary?.({ name: 'word', charIndex: 5, charLength: 5 });
+      });
+      await waitFor(() => {
+        expect(container.querySelector('[data-spoken-word="true"]')).toHaveTextContent('mundo');
+      });
     } finally {
       vi.unstubAllGlobals();
     }

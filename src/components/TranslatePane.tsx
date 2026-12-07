@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDownToLine,
@@ -23,6 +23,7 @@ import {
   TRANSLATE_TARGET_LANGUAGES,
 } from '../shared/languages';
 import { getTranslateProvider } from '../shared/providerRegistry';
+import { applySpokenHighlight, type TextRange } from '../shared/textEngine';
 import type { ProviderError, TranslateProviderId } from '../shared/types';
 import {
   startMicrophoneRecording,
@@ -30,7 +31,12 @@ import {
   type RecordedAudioPayload,
 } from '../utils/audioRecorder';
 import { copyToClipboard } from '../utils/clipboard';
-import { speakText, stopSpeaking, type CloudTtsSynthesizer } from '../utils/textToSpeech';
+import {
+  scrollSpokenWordIntoView,
+  speakText,
+  stopSpeaking,
+  type CloudTtsSynthesizer,
+} from '../utils/textToSpeech';
 
 export interface TranslatePaneProps {
   editorText: string;
@@ -93,10 +99,18 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
   const [isDictating, setIsDictating] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [speakingTarget, setSpeakingTarget] = useState<'source' | 'output' | null>(null);
+  const [spokenState, setSpokenState] = useState<{
+    target: 'source' | 'output';
+    range: TextRange;
+  } | null>(null);
   const [sttError, setSttError] = useState<string | null>(null);
   const copyTimerRef = useRef<number | null>(null);
   const replaceTimerRef = useRef<number | null>(null);
   const recordingRef = useRef<ActiveAudioRecording | null>(null);
+  const sourceTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const sourceBackdropRef = useRef<HTMLDivElement | null>(null);
+  const outputTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const outputBackdropRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     return () => {
@@ -146,6 +160,7 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
     setSttError(null);
     if (speakingTarget === which) {
       setSpeakingTarget(null);
+      setSpokenState(null);
       await stopSpeaking();
       return;
     }
@@ -154,15 +169,21 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
     if (!content.trim()) return;
 
     setSpeakingTarget(which);
+    setSpokenState(null);
     await speakText({
       text: content,
       language: lang,
       synthesizeCloud: onSynthesizeSpeech,
+      onWord: (range) => {
+        setSpokenState(range ? { target: which, range } : null);
+      },
       onEnd: () => {
         setSpeakingTarget((prev) => (prev === which ? null : prev));
+        setSpokenState((prev) => (prev?.target === which ? null : prev));
       },
       onError: (msg) => {
         setSpeakingTarget((prev) => (prev === which ? null : prev));
+        setSpokenState((prev) => (prev?.target === which ? null : prev));
         setSttError(msg);
       },
     });
@@ -172,6 +193,32 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
   const transDesc = getTranslateProvider(translateProviderId);
   const sourcePresentation = resolveTextPresentation(sourceLang, sourceText);
   const outputPresentation = resolveTextPresentation(targetLang, translatedText);
+
+  const sourceBackdropSegments = useMemo(
+    () =>
+      applySpokenHighlight(
+        [{ kind: 'plain', text: sourceText, start: 0, end: sourceText.length }],
+        spokenState?.target === 'source' ? spokenState.range : null,
+      ),
+    [sourceText, spokenState],
+  );
+
+  const outputBackdropSegments = useMemo(
+    () =>
+      applySpokenHighlight(
+        [{ kind: 'plain', text: translatedText, start: 0, end: translatedText.length }],
+        spokenState?.target === 'output' ? spokenState.range : null,
+      ),
+    [translatedText, spokenState],
+  );
+
+  useEffect(() => {
+    if (spokenState?.target === 'source') {
+      scrollSpokenWordIntoView(sourceTextareaRef.current, sourceBackdropRef.current);
+    } else if (spokenState?.target === 'output') {
+      scrollSpokenWordIntoView(outputTextareaRef.current, outputBackdropRef.current);
+    }
+  }, [spokenState]);
   const providerMeta = {
     label: transDesc.shortLabel,
     external: !transDesc.alwaysLocal && !transDesc.requiresLocalOllama,
@@ -370,16 +417,49 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
               </button>
             </div>
           </div>
-          <textarea
-            id="translate-source-input"
-            aria-label="Translation source text"
-            className="translate-textarea"
-            dir={sourcePresentation.dir}
-            lang={sourcePresentation.lang}
-            placeholder={t.translatePlaceholder}
-            value={sourceText}
-            onChange={(e) => onChangeSourceText(e.target.value)}
-          />
+          <div className="translate-surface">
+            <div
+              ref={sourceBackdropRef}
+              className="translate-backdrop"
+              dir={sourcePresentation.dir}
+              lang={sourcePresentation.lang}
+              aria-hidden="true"
+            >
+              {sourceBackdropSegments.map((seg, index) =>
+                seg.isSpoken ? (
+                  <mark
+                    key={`src-spoken-${index}`}
+                    data-spoken-word="true"
+                    className="backdrop-mark spoken-word"
+                  >
+                    {seg.text}
+                  </mark>
+                ) : (
+                  <span key={`src-plain-${index}`} className="backdrop-plain">
+                    {seg.text}
+                  </span>
+                ),
+              )}
+              {sourceText.endsWith('\n') ? '\n' : ''}
+            </div>
+            <textarea
+              ref={sourceTextareaRef}
+              id="translate-source-input"
+              aria-label="Translation source text"
+              className="translate-textarea"
+              dir={sourcePresentation.dir}
+              lang={sourcePresentation.lang}
+              placeholder={t.translatePlaceholder}
+              value={sourceText}
+              onChange={(e) => onChangeSourceText(e.target.value)}
+              onScroll={() => {
+                if (sourceTextareaRef.current && sourceBackdropRef.current) {
+                  sourceBackdropRef.current.scrollTop = sourceTextareaRef.current.scrollTop;
+                  sourceBackdropRef.current.scrollLeft = sourceTextareaRef.current.scrollLeft;
+                }
+              }}
+            />
+          </div>
           <div className="translate-box-footer">
             <span>{sourceText.length.toLocaleString()} {t.charactersLabel}</span>
             <button
@@ -480,14 +560,47 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
               <p>{t.translating} ({providerMeta.label})</p>
             </div>
           ) : translatedText ? (
-            <textarea
-              aria-label="Translated output"
-              className="translate-textarea translate-output"
-              dir={outputPresentation.dir}
-              lang={outputPresentation.lang}
-              value={translatedText}
-              readOnly
-            />
+            <div className="translate-surface translate-output-surface">
+              <div
+                ref={outputBackdropRef}
+                className="translate-backdrop"
+                dir={outputPresentation.dir}
+                lang={outputPresentation.lang}
+                aria-hidden="true"
+              >
+                {outputBackdropSegments.map((seg, index) =>
+                  seg.isSpoken ? (
+                    <mark
+                      key={`out-spoken-${index}`}
+                      data-spoken-word="true"
+                      className="backdrop-mark spoken-word"
+                    >
+                      {seg.text}
+                    </mark>
+                  ) : (
+                    <span key={`out-plain-${index}`} className="backdrop-plain">
+                      {seg.text}
+                    </span>
+                  ),
+                )}
+                {translatedText.endsWith('\n') ? '\n' : ''}
+              </div>
+              <textarea
+                ref={outputTextareaRef}
+                aria-label="Translated output"
+                className="translate-textarea translate-output"
+                dir={outputPresentation.dir}
+                lang={outputPresentation.lang}
+                value={translatedText}
+                readOnly
+                onScroll={() => {
+                  if (outputTextareaRef.current && outputBackdropRef.current) {
+                    outputBackdropRef.current.scrollTop = outputTextareaRef.current.scrollTop;
+                    outputBackdropRef.current.scrollLeft = outputTextareaRef.current.scrollLeft;
+                  }
+                }}
+              />
+            </div>
           ) : (
             <div className="translate-state state-empty">
               <Globe2 size={20} aria-hidden="true" />

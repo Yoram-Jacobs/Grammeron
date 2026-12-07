@@ -21,6 +21,12 @@ export interface TextSegment {
   end: number;
   issue?: CheckIssue;
   isSelected?: boolean;
+  isSpoken?: boolean;
+}
+
+export interface TextRange {
+  start: number;
+  end: number;
 }
 
 export interface ContextWindow {
@@ -305,6 +311,57 @@ export function buildAnnotatedSegments(
   }
 
   return segments;
+}
+
+/**
+ * Splits annotated segments cleanly around an active spoken-word range so the
+ * spoken highlight composes without disturbing grammar/spelling underlines.
+ */
+export function applySpokenHighlight(
+  segments: TextSegment[],
+  spokenRange: TextRange | null,
+): TextSegment[] {
+  if (!spokenRange || spokenRange.end <= spokenRange.start) {
+    return segments;
+  }
+
+  const out: TextSegment[] = [];
+  for (const seg of segments) {
+    if (seg.end <= spokenRange.start || seg.start >= spokenRange.end) {
+      out.push(seg);
+      continue;
+    }
+
+    if (seg.start < spokenRange.start) {
+      const prefixLen = spokenRange.start - seg.start;
+      out.push({
+        ...seg,
+        text: seg.text.slice(0, prefixLen),
+        end: spokenRange.start,
+        isSpoken: false,
+      });
+    }
+
+    const overlapStart = Math.max(seg.start, spokenRange.start);
+    const overlapEnd = Math.min(seg.end, spokenRange.end);
+    out.push({
+      ...seg,
+      text: seg.text.slice(overlapStart - seg.start, overlapEnd - seg.start),
+      start: overlapStart,
+      end: overlapEnd,
+      isSpoken: true,
+    });
+
+    if (seg.end > spokenRange.end) {
+      out.push({
+        ...seg,
+        text: seg.text.slice(spokenRange.end - seg.start),
+        start: spokenRange.end,
+        isSpoken: false,
+      });
+    }
+  }
+  return out;
 }
 
 export function extractContextWindow(

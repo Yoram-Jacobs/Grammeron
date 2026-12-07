@@ -53,6 +53,7 @@
     .editor-textarea,
     .context-preview-body,
     .issue-context-snippet,
+    .translate-backdrop,
     .translate-textarea
   ):is([lang='he'], [lang^='he-']) {
   font-family: var(--font-rtl-he);
@@ -63,6 +64,7 @@
     .editor-textarea,
     .context-preview-body,
     .issue-context-snippet,
+    .translate-backdrop,
     .translate-textarea
   ):is([lang='ar'], [lang^='ar-']) {
   font-family: var(--font-rtl-ar);
@@ -536,6 +538,16 @@ textarea:focus-visible {
 
 .backdrop-mark.category-synonym.active {
   background: rgba(249, 115, 22, 0.16);
+}
+
+.backdrop-mark.spoken-word {
+  background: rgba(43, 62, 158, 0.18);
+  text-decoration-line: underline;
+  text-decoration-style: solid;
+  text-decoration-color: var(--accent-primary);
+  text-decoration-thickness: 2.5px;
+  text-underline-offset: 4px;
+  text-decoration-skip-ink: none;
 }
 
 /* Grammarly-style hover suggestion popover */
@@ -1210,7 +1222,38 @@ textarea:focus-visible {
   min-width: 0;
 }
 
+.translate-surface {
+  position: relative;
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  background: var(--bg-surface);
+}
+
+.translate-output-surface {
+  background: #fdfcf9;
+}
+
+.translate-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  padding: 16px;
+  font-family: var(--font-editor);
+  font-size: 16px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+  color: transparent;
+}
+
 .translate-textarea {
+  position: relative;
+  z-index: 1;
+  width: 100%;
   flex: 1;
   border: none;
   resize: none;
@@ -1218,6 +1261,9 @@ textarea:focus-visible {
   font-family: var(--font-editor);
   font-size: 16px;
   line-height: 1.65;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
   color: var(--text-primary);
   background: transparent;
 }
@@ -1227,7 +1273,7 @@ textarea:focus-visible {
 }
 
 .translate-output {
-  background: #fdfcf9;
+  background: transparent;
 }
 
 .translate-box .translate-state {
@@ -1865,7 +1911,8 @@ textarea:focus-visible {
     min-height: 175px;
   }
 
-  .translate-textarea {
+  .translate-textarea,
+  .translate-backdrop {
     padding: 12px;
     font-size: 16px;
   }

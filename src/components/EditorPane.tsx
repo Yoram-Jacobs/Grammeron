@@ -20,7 +20,12 @@ import {
 import { getUiStrings, type UiStrings } from '../shared/i18n';
 import { isRtlLanguage, resolveTextPresentation } from '../shared/languages';
 import { getCheckProvider } from '../shared/providerRegistry';
-import { buildAnnotatedSegments, computeTextStats } from '../shared/textEngine';
+import {
+  applySpokenHighlight,
+  buildAnnotatedSegments,
+  computeTextStats,
+  type TextRange,
+} from '../shared/textEngine';
 import type { CheckIssue, CheckProviderId, LanguageOption } from '../shared/types';
 import {
   startMicrophoneRecording,
@@ -28,7 +33,12 @@ import {
   type RecordedAudioPayload,
 } from '../utils/audioRecorder';
 import { copyToClipboard } from '../utils/clipboard';
-import { speakText, stopSpeaking, type CloudTtsSynthesizer } from '../utils/textToSpeech';
+import {
+  scrollSpokenWordIntoView,
+  speakText,
+  stopSpeaking,
+  type CloudTtsSynthesizer,
+} from '../utils/textToSpeech';
 
 export interface EditorPaneProps {
   text: string;
@@ -95,6 +105,7 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
   const [isDictating, setIsDictating] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [spokenRange, setSpokenRange] = useState<TextRange | null>(null);
   const [sttError, setSttError] = useState<string | null>(null);
   const [hoveredPopover, setHoveredPopover] = useState<{
     issue: CheckIssue;
@@ -116,8 +127,18 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
     () => buildAnnotatedSegments(text, openIssues, selectedIssueId),
     [text, openIssues, selectedIssueId],
   );
+  const backdropSegments = useMemo(
+    () => applySpokenHighlight(segments, spokenRange),
+    [segments, spokenRange],
+  );
   const textPresentation = resolveTextPresentation(checkLanguage, text);
   const isRtl = textPresentation.dir === 'rtl' || isRtlLanguage(checkLanguage);
+
+  useEffect(() => {
+    if (spokenRange) {
+      scrollSpokenWordIntoView(textareaRef.current, backdropRef.current);
+    }
+  }, [spokenRange]);
 
   useEffect(() => {
     setHoveredPopover((prev) => {
@@ -274,6 +295,7 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
     setSttError(null);
     if (isSpeaking) {
       setIsSpeaking(false);
+      setSpokenRange(null);
       await stopSpeaking();
       return;
     }
@@ -283,9 +305,14 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
       text,
       language: checkLanguage,
       synthesizeCloud: onSynthesizeSpeech,
-      onEnd: () => setIsSpeaking(false),
+      onWord: (range) => setSpokenRange(range),
+      onEnd: () => {
+        setIsSpeaking(false);
+        setSpokenRange(null);
+      },
       onError: (msg) => {
         setIsSpeaking(false);
+        setSpokenRange(null);
         setSttError(msg);
       },
     });
@@ -478,18 +505,29 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
           lang={textPresentation.lang}
           aria-hidden="true"
         >
-          {segments.map((seg, index) =>
+          {backdropSegments.map((seg, index) =>
             seg.kind === 'plain' ? (
-              <span key={`bg-plain-${index}`} className="backdrop-plain">
-                {seg.text}
-              </span>
+              seg.isSpoken ? (
+                <mark
+                  key={`bg-spoken-${index}`}
+                  data-spoken-word="true"
+                  className="backdrop-mark spoken-word"
+                >
+                  {seg.text}
+                </mark>
+              ) : (
+                <span key={`bg-plain-${index}`} className="backdrop-plain">
+                  {seg.text}
+                </span>
+              )
             ) : (
               <mark
-                key={`bg-${seg.issue!.id}`}
+                key={`bg-${seg.issue!.id}-${seg.start}`}
                 data-issue-id={seg.issue!.id}
+                data-spoken-word={seg.isSpoken ? 'true' : undefined}
                 className={`backdrop-mark category-${seg.issue!.category} ${
                   seg.isSelected || hoveredPopover?.issue.id === seg.issue!.id ? 'active' : ''
-                }`}
+                } ${seg.isSpoken ? 'spoken-word' : ''}`}
               >
                 {seg.text}
               </mark>

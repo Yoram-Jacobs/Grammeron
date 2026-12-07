@@ -1,6 +1,7 @@
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
 import { TextToSpeech } from '@capacitor-community/text-to-speech';
 import { resolveTextPresentation } from '../shared/languages';
+import type { TextRange } from '../shared/textEngine';
 import type { SynthesizeSpeechResponse } from '../shared/types';
 
 const SHORT_TO_BCP47: Record<string, string> = {
@@ -25,9 +26,24 @@ const SHORT_TO_BCP47: Record<string, string> = {
   th: 'th-TH',
 };
 
+export interface SpeechChunk {
+  text: string;
+  start: number;
+  end: number;
+}
+
+export interface SpokenWordToken {
+  start: number;
+  end: number;
+  weight: number;
+}
+
 let activeSessionId = 0;
 let activeAudioCtx: AudioContext | null = null;
 let activeAudioSource: AudioBufferSourceNode | null = null;
+let activeProgressTimer: ReturnType<typeof setInterval> | null = null;
+let activeRangeListener: PluginListenerHandle | null = null;
+let activeClearOnStop: (() => void) | null = null;
 
 /**
  * Resolves a BCP-47 locale tag suitable for OS/native and cloud TTS engines
@@ -60,51 +76,151 @@ export function resolveTtsLanguage(code: string, text = ''): string {
 }
 
 /**
- * Splits long text into natural sentence/line chunks so Chromium/Electron
- * Web SpeechSynthesis does not silently stall on long utterances.
+ * Tokenizes words with exact `[start, end]` character offsets in the source
+ * text and relative spoken-duration weights (used for AudioContext progress sync).
  */
-export function splitTextForSpeech(text: string, maxChunkLen = 240): string[] {
-  const normalized = text.replace(/\r\n/g, '\n').trim();
-  if (!normalized) return [];
-  if (normalized.length <= maxChunkLen) return [normalized];
+export function tokenizeSpokenWords(text: string, baseOffset = 0): SpokenWordToken[] {
+  const tokens: SpokenWordToken[] = [];
+  const wordRe = /\S+/g;
+  let match: RegExpExecArray | null;
 
-  const chunks: string[] = [];
-  const segments = normalized.split(/(?<=[.!?。\n])\s+/);
+  while ((match = wordRe.exec(text)) !== null) {
+    const raw = match[0];
+    let localStart = match.index;
+    let localEnd = localStart + raw.length;
 
-  let current = '';
-  for (const segment of segments) {
-    const trimmed = segment.trim();
-    if (!trimmed) continue;
-
-    if (trimmed.length > maxChunkLen) {
-      if (current) {
-        chunks.push(current);
-        current = '';
-      }
-      const words = trimmed.split(/\s+/);
-      let piece = '';
-      for (const word of words) {
-        if (piece && piece.length + 1 + word.length > maxChunkLen) {
-          chunks.push(piece);
-          piece = word;
-        } else {
-          piece = piece ? `${piece} ${word}` : word;
-        }
-      }
-      if (piece) chunks.push(piece);
-      continue;
+    const leadingEdge = raw.match(/^["'“”‘’(\[{<«]+/);
+    if (leadingEdge && leadingEdge[0].length < raw.length) {
+      localStart += leadingEdge[0].length;
     }
 
-    if (current && current.length + 1 + trimmed.length > maxChunkLen) {
-      chunks.push(current);
-      current = trimmed;
-    } else {
-      current = current ? `${current} ${trimmed}` : trimmed;
+    const innerSlice = text.slice(localStart, localEnd);
+    const trailingEdge = innerSlice.match(/[.,!?;:…"'”’)\]}>»]+$/);
+    const trailingLen = trailingEdge?.[0].length ?? 0;
+    if (trailingLen > 0 && trailingLen < innerSlice.length) {
+      localEnd -= trailingLen;
+    }
+
+    let pauseWeight = 0;
+    if (/[.!?。\n]/.test(raw)) pauseWeight = 4.5;
+    else if (/[,;:،؛]/.test(raw)) pauseWeight = 2;
+
+    const coreLen = Math.max(1, localEnd - localStart);
+    tokens.push({
+      start: baseOffset + localStart,
+      end: baseOffset + localEnd,
+      weight: Math.max(2, Math.sqrt(coreLen) * 2.2) + pauseWeight,
+    });
+  }
+
+  return tokens;
+}
+
+/**
+ * Maps an engine-reported character index (and optional length) within a spoken
+ * chunk back to clean word `[start, end]` offsets in the original text.
+ */
+export function resolveWordRangeAtIndex(
+  chunkText: string,
+  charIndex: number,
+  charLength = 0,
+  baseOffset = 0,
+): TextRange | null {
+  if (!chunkText) return null;
+  const clamped = Math.max(0, Math.min(charIndex, chunkText.length - 1));
+
+  if (charLength > 0 && clamped + charLength <= chunkText.length) {
+    const slice = chunkText.slice(clamped, clamped + charLength);
+    if (slice.trim().length > 0) {
+      const tokens = tokenizeSpokenWords(slice, baseOffset + clamped);
+      if (tokens.length > 0) {
+        return { start: tokens[0].start, end: tokens[tokens.length - 1].end };
+      }
     }
   }
 
-  if (current) chunks.push(current);
+  const tokens = tokenizeSpokenWords(chunkText, baseOffset);
+  const absIndex = baseOffset + clamped;
+  const exact = tokens.find((tok) => absIndex >= tok.start && absIndex < tok.end);
+  if (exact) return { start: exact.start, end: exact.end };
+
+  const next = tokens.find((tok) => tok.start >= absIndex);
+  if (next) return { start: next.start, end: next.end };
+
+  return null;
+}
+
+/**
+ * Splits long text into natural sentence/line chunks while preserving exact
+ * `[start, end]` character offsets in the original string.
+ */
+export function splitTextForSpeechWithOffsets(
+  text: string,
+  maxChunkLen = 240,
+): SpeechChunk[] {
+  const leading = text.length - text.trimStart().length;
+  const trimmedEnd = text.trimEnd().length;
+  if (leading >= trimmedEnd) return [];
+
+  if (trimmedEnd - leading <= maxChunkLen) {
+    return [{ text: text.slice(leading, trimmedEnd), start: leading, end: trimmedEnd }];
+  }
+
+  const chunks: SpeechChunk[] = [];
+  let cursor = leading;
+
+  const pushSpan = (spanStart: number, spanEnd: number) => {
+    let s = spanStart;
+    while (s < spanEnd && /\s/.test(text[s])) s += 1;
+    let e = spanEnd;
+    while (e > s && /\s/.test(text[e - 1])) e -= 1;
+    if (s < e) {
+      chunks.push({ text: text.slice(s, e), start: s, end: e });
+    }
+  };
+
+  while (cursor < trimmedEnd) {
+    while (cursor < trimmedEnd && /\s/.test(text[cursor])) cursor += 1;
+    if (cursor >= trimmedEnd) break;
+
+    const maxEnd = Math.min(trimmedEnd, cursor + maxChunkLen);
+    if (maxEnd >= trimmedEnd) {
+      pushSpan(cursor, trimmedEnd);
+      break;
+    }
+
+    const windowSlice = text.slice(cursor, maxEnd);
+    let splitOffset = -1;
+
+    // Prefer splitting cleanly after sentence-ending punctuation or newline.
+    const sentenceBreakRe = /[.!?。\n](?=\s|$)/g;
+    let m: RegExpExecArray | null;
+    while ((m = sentenceBreakRe.exec(windowSlice)) !== null) {
+      splitOffset = m.index + 1;
+    }
+
+    if (splitOffset <= 0) {
+      const lastSpace = windowSlice.search(/\s+\S*$/);
+      if (lastSpace > 0) {
+        splitOffset = lastSpace;
+      } else {
+        splitOffset = maxEnd - cursor;
+      }
+    }
+
+    const chunkEnd = cursor + splitOffset;
+    pushSpan(cursor, chunkEnd);
+    cursor = chunkEnd;
+  }
+
   return chunks;
+}
+
+/**
+ * Convenience string-only chunker used by callers that do not need offsets.
+ */
+export function splitTextForSpeech(text: string, maxChunkLen = 240): string[] {
+  return splitTextForSpeechWithOffsets(text, maxChunkLen).map((c) => c.text);
 }
 
 export function isTtsSupported(): boolean {
@@ -116,7 +232,42 @@ export function isTtsSupported(): boolean {
   );
 }
 
+/**
+ * Gently scrolls a textarea so the currently highlighted spoken `<mark>` inside
+ * its mirrored backdrop remains visible while reading long passages.
+ */
+export function scrollSpokenWordIntoView(
+  textarea: HTMLTextAreaElement | null,
+  backdrop: HTMLElement | null,
+): void {
+  if (!textarea || !backdrop || textarea.clientHeight <= 0) return;
+  const activeMark = backdrop.querySelector<HTMLElement>('[data-spoken-word="true"]');
+  if (!activeMark) return;
+
+  const markTop = activeMark.offsetTop;
+  const markBottom = markTop + activeMark.offsetHeight;
+  const viewTop = textarea.scrollTop;
+  const viewBottom = viewTop + textarea.clientHeight;
+  const pad = 28;
+
+  if (markTop < viewTop + pad) {
+    textarea.scrollTop = Math.max(0, markTop - pad);
+    backdrop.scrollTop = textarea.scrollTop;
+  } else if (markBottom > viewBottom - pad) {
+    textarea.scrollTop = Math.max(0, markBottom - textarea.clientHeight + pad);
+    backdrop.scrollTop = textarea.scrollTop;
+  }
+}
+
+function clearActiveProgressTimer(): void {
+  if (activeProgressTimer !== null) {
+    clearInterval(activeProgressTimer);
+    activeProgressTimer = null;
+  }
+}
+
 function stopWebAudioPlayback(): void {
+  clearActiveProgressTimer();
   if (activeAudioSource) {
     try {
       activeAudioSource.onended = null;
@@ -137,6 +288,22 @@ function stopWebAudioPlayback(): void {
 export async function stopSpeaking(): Promise<void> {
   activeSessionId += 1;
   stopWebAudioPlayback();
+
+  if (activeRangeListener) {
+    const handle = activeRangeListener;
+    activeRangeListener = null;
+    try {
+      await handle.remove();
+    } catch {
+      // Ignore listener removal errors.
+    }
+  }
+
+  if (activeClearOnStop) {
+    const clearFn = activeClearOnStop;
+    activeClearOnStop = null;
+    clearFn();
+  }
 
   if (Capacitor.isNativePlatform()) {
     try {
@@ -175,10 +342,61 @@ function decodeBase64ToUint8Array(base64: string): Uint8Array {
   return bytes;
 }
 
+function startTimedWordProgression(
+  text: string,
+  baseOffset: number,
+  durationSec: number,
+  getElapsedSec: () => number,
+  sessionId: number,
+  onWord?: (range: TextRange | null) => void,
+): void {
+  clearActiveProgressTimer();
+  if (!onWord) return;
+
+  const tokens = tokenizeSpokenWords(text, baseOffset);
+  if (tokens.length === 0) return;
+
+  const totalWeight = tokens.reduce((sum, tok) => sum + tok.weight, 0);
+  if (totalWeight <= 0) return;
+
+  const timeline: Array<{ startFrac: number; endFrac: number; token: SpokenWordToken }> = [];
+  let acc = 0;
+  for (const tok of tokens) {
+    const startFrac = acc / totalWeight;
+    acc += tok.weight;
+    const endFrac = acc / totalWeight;
+    timeline.push({ startFrac, endFrac, token: tok });
+  }
+
+  const safeDuration = Math.max(0.25, durationSec);
+  let lastIdx = -1;
+
+  const tick = () => {
+    if (sessionId !== activeSessionId) {
+      clearActiveProgressTimer();
+      return;
+    }
+    const elapsed = Math.max(0, getElapsedSec());
+    const progress = Math.min(0.9999, elapsed / safeDuration);
+    const idx = timeline.findIndex((item) => progress < item.endFrac);
+    const resolvedIdx = idx === -1 ? timeline.length - 1 : idx;
+    if (resolvedIdx !== lastIdx) {
+      lastIdx = resolvedIdx;
+      const tok = timeline[resolvedIdx].token;
+      onWord({ start: tok.start, end: tok.end });
+    }
+  };
+
+  tick();
+  activeProgressTimer = setInterval(tick, 45);
+}
+
 async function playCloudAudio(
   res: SynthesizeSpeechResponse,
+  rawText: string,
   sessionId: number,
   prewarmedCtx?: AudioContext | null,
+  onWord?: (range: TextRange | null) => void,
   onEnd?: () => void,
   onError?: (message: string) => void,
 ): Promise<boolean> {
@@ -227,9 +445,25 @@ async function playCloudAudio(
     source.connect(ctx.destination);
     activeAudioSource = source;
 
+    const startAudioTime = ctx.currentTime ?? 0;
+    const estDuration =
+      typeof audioBuffer.duration === 'number' && audioBuffer.duration > 0
+        ? audioBuffer.duration
+        : Math.max(0.6, tokenizeSpokenWords(rawText).length * 0.42);
+
+    startTimedWordProgression(
+      rawText,
+      0,
+      estDuration,
+      () => (ctx.currentTime ?? startAudioTime) - startAudioTime,
+      sessionId,
+      onWord,
+    );
+
     source.onended = () => {
       if (sessionId !== activeSessionId) return;
       stopWebAudioPlayback();
+      onWord?.(null);
       onEnd?.();
     };
 
@@ -237,6 +471,7 @@ async function playCloudAudio(
     return true;
   } catch (err) {
     stopWebAudioPlayback();
+    onWord?.(null);
     if (sessionId === activeSessionId) {
       onError?.(err instanceof Error ? err.message : 'Failed to play synthesized audio.');
     }
@@ -253,6 +488,7 @@ export interface SpeakTextOptions {
   text: string;
   language: string;
   synthesizeCloud?: CloudTtsSynthesizer;
+  onWord?: (range: TextRange | null) => void;
   onEnd?: () => void;
   onError?: (message: string) => void;
 }
@@ -299,6 +535,7 @@ async function waitForWebVoices(
 
 async function tryCloudFallback(
   options: SpeakTextOptions,
+  rawText: string,
   cleaned: string,
   bcp47: string,
   sessionId: number,
@@ -314,8 +551,10 @@ async function tryCloudFallback(
   if (cloudRes.ok && cloudRes.audioBase64) {
     const played = await playCloudAudio(
       cloudRes,
+      rawText,
       sessionId,
       prewarmedCtx,
+      options.onWord,
       options.onEnd,
       options.onError,
     );
@@ -328,8 +567,10 @@ async function tryCloudFallback(
 }
 
 export async function speakText(options: SpeakTextOptions): Promise<void> {
+  const leadingOffset = options.text.length - options.text.trimStart().length;
   const cleaned = options.text.trim();
   if (!cleaned) {
+    options.onWord?.(null);
     options.onEnd?.();
     return;
   }
@@ -353,6 +594,8 @@ export async function speakText(options: SpeakTextOptions): Promise<void> {
 
   await stopSpeaking();
   const sessionId = activeSessionId;
+  activeClearOnStop = () => options.onWord?.(null);
+
   if (prewarmedCtx) {
     activeAudioCtx = prewarmedCtx;
   }
@@ -368,7 +611,43 @@ export async function speakText(options: SpeakTextOptions): Promise<void> {
     }
 
     if (nativeSupported) {
+      let receivedNativeRange = false;
+      let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
       try {
+        try {
+          activeRangeListener = await TextToSpeech.addListener('onRangeStart', (info) => {
+            if (sessionId !== activeSessionId) return;
+            receivedNativeRange = true;
+            if (fallbackTimer !== null) {
+              clearTimeout(fallbackTimer);
+              fallbackTimer = null;
+            }
+            clearActiveProgressTimer();
+            const start = Math.max(0, info.start) + leadingOffset;
+            const end = Math.max(start + 1, info.end + leadingOffset);
+            options.onWord?.({ start, end });
+          });
+        } catch {
+          activeRangeListener = null;
+        }
+
+        const nativeTokens = tokenizeSpokenWords(cleaned, leadingOffset);
+        if (nativeTokens.length > 0 && options.onWord) {
+          fallbackTimer = setTimeout(() => {
+            if (sessionId !== activeSessionId || receivedNativeRange) return;
+            const startedAt = Date.now();
+            const estDuration = Math.max(0.6, nativeTokens.length * 0.42);
+            startTimedWordProgression(
+              cleaned,
+              leadingOffset,
+              estDuration,
+              () => (Date.now() - startedAt) / 1000,
+              sessionId,
+              options.onWord,
+            );
+          }, 350);
+        }
+
         await TextToSpeech.speak({
           text: cleaned,
           lang: bcp47,
@@ -377,17 +656,36 @@ export async function speakText(options: SpeakTextOptions): Promise<void> {
           volume: 1.0,
           category: 'playback',
         });
+
         if (sessionId === activeSessionId) {
+          options.onWord?.(null);
           options.onEnd?.();
         }
         return;
       } catch {
         // Fall through to cloud TTS if native engine fails for this language.
+      } finally {
+        if (fallbackTimer !== null) clearTimeout(fallbackTimer);
+        clearActiveProgressTimer();
+        if (activeRangeListener) {
+          const handle = activeRangeListener;
+          activeRangeListener = null;
+          await handle.remove().catch(() => undefined);
+        }
       }
     }
 
-    const cloud = await tryCloudFallback(options, cleaned, bcp47, sessionId);
+    const cloud = await tryCloudFallback(
+      options,
+      options.text,
+      cleaned,
+      bcp47,
+      sessionId,
+      prewarmedCtx,
+    );
     if (cloud.handled) return;
+    stopWebAudioPlayback();
+    options.onWord?.(null);
     if (sessionId === activeSessionId) {
       options.onError?.(
         cloud.errorMessage ??
@@ -398,9 +696,17 @@ export async function speakText(options: SpeakTextOptions): Promise<void> {
   }
 
   if (!isTtsSupported()) {
-    const cloud = await tryCloudFallback(options, cleaned, bcp47, sessionId, prewarmedCtx);
+    const cloud = await tryCloudFallback(
+      options,
+      options.text,
+      cleaned,
+      bcp47,
+      sessionId,
+      prewarmedCtx,
+    );
     if (cloud.handled) return;
     stopWebAudioPlayback();
+    options.onWord?.(null);
     if (sessionId === activeSessionId) {
       options.onError?.(
         cloud.errorMessage ?? 'Text-to-speech is not supported in this environment.',
@@ -418,10 +724,18 @@ export async function speakText(options: SpeakTextOptions): Promise<void> {
   // If no matching local OS voice is found (e.g. Russian-only Windows OneCore or empty
   // Electron voice list), try cloud neural TTS first so every language speaks naturally.
   if (!voice && (voices.length > 0 || options.synthesizeCloud)) {
-    const cloud = await tryCloudFallback(options, cleaned, bcp47, sessionId, prewarmedCtx);
+    const cloud = await tryCloudFallback(
+      options,
+      options.text,
+      cleaned,
+      bcp47,
+      sessionId,
+      prewarmedCtx,
+    );
     if (cloud.handled) return;
     stopWebAudioPlayback();
     if (voices.length > 0 || cloud.errorMessage) {
+      options.onWord?.(null);
       if (sessionId === activeSessionId) {
         options.onError?.(
           cloud.errorMessage ??
@@ -434,35 +748,93 @@ export async function speakText(options: SpeakTextOptions): Promise<void> {
 
   stopWebAudioPlayback();
 
-  const chunks = splitTextForSpeech(cleaned);
+  const chunks = splitTextForSpeechWithOffsets(options.text);
 
   const speakChunk = (index: number): void => {
     if (sessionId !== activeSessionId) return;
     if (index >= chunks.length) {
+      clearActiveProgressTimer();
+      options.onWord?.(null);
       options.onEnd?.();
       return;
     }
 
-    const utterance = new SpeechSynthesisUtterance(chunks[index]);
+    const chunk = chunks[index];
+    const utterance = new SpeechSynthesisUtterance(chunk.text);
     utterance.lang = bcp47;
     if (voice) {
       utterance.voice = voice;
     }
 
+    let gotBoundary = false;
+    let boundaryFallbackTimer: ReturnType<typeof setTimeout> | null = null;
+    const chunkTokens = tokenizeSpokenWords(chunk.text, chunk.start);
+
+    if (chunkTokens.length > 0 && options.onWord) {
+      options.onWord({ start: chunkTokens[0].start, end: chunkTokens[0].end });
+      boundaryFallbackTimer = setTimeout(() => {
+        if (sessionId !== activeSessionId || gotBoundary) return;
+        const startedAt = Date.now();
+        const estDuration = Math.max(0.5, chunkTokens.length * 0.42);
+        startTimedWordProgression(
+          chunk.text,
+          chunk.start,
+          estDuration,
+          () => (Date.now() - startedAt) / 1000,
+          sessionId,
+          options.onWord,
+        );
+      }, 400);
+    }
+
+    utterance.onboundary = (event) => {
+      if (sessionId !== activeSessionId) return;
+      if (event.name && event.name !== 'word') return;
+      if (typeof event.charIndex !== 'number') return;
+      gotBoundary = true;
+      if (boundaryFallbackTimer !== null) {
+        clearTimeout(boundaryFallbackTimer);
+        boundaryFallbackTimer = null;
+      }
+      clearActiveProgressTimer();
+      const range = resolveWordRangeAtIndex(
+        chunk.text,
+        event.charIndex,
+        event.charLength ?? 0,
+        chunk.start,
+      );
+      if (range) {
+        options.onWord?.(range);
+      }
+    };
+
     utterance.onend = () => {
+      if (boundaryFallbackTimer !== null) clearTimeout(boundaryFallbackTimer);
+      clearActiveProgressTimer();
       if (sessionId !== activeSessionId) return;
       speakChunk(index + 1);
     };
 
     utterance.onerror = (event) => {
+      if (boundaryFallbackTimer !== null) clearTimeout(boundaryFallbackTimer);
+      clearActiveProgressTimer();
       if (sessionId !== activeSessionId) return;
       if (event.error === 'interrupted' || event.error === 'canceled') {
+        options.onWord?.(null);
         options.onEnd?.();
         return;
       }
       // If local Web SpeechSynthesis fails, try cloud neural TTS before surfacing an error.
-      void tryCloudFallback(options, cleaned, bcp47, sessionId).then((cloud) => {
+      void tryCloudFallback(
+        options,
+        options.text,
+        cleaned,
+        bcp47,
+        sessionId,
+        prewarmedCtx,
+      ).then((cloud) => {
         if (cloud.handled || sessionId !== activeSessionId) return;
+        options.onWord?.(null);
         options.onError?.(
           cloud.errorMessage ??
             (event.error

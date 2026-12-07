@@ -2,8 +2,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import { validateSynthesizeSpeechRequest } from '../electron/ipcValidation';
 import { dispatchCloudSynthesizeSpeech } from '../electron/providers/cloudTts';
+import { applySpokenHighlight } from '../src/shared/textEngine';
 import { DEFAULT_SETTINGS } from '../src/shared/types';
-import { resolveTtsLanguage, speakText } from '../src/utils/textToSpeech';
+import {
+  resolveTtsLanguage,
+  resolveWordRangeAtIndex,
+  speakText,
+  splitTextForSpeechWithOffsets,
+  tokenizeSpokenWords,
+} from '../src/utils/textToSpeech';
 
 describe('multilingual TTS (OS + cloud neural fallback)', () => {
   it('validates synthesize speech requests cleanly', () => {
@@ -134,5 +141,36 @@ describe('multilingual TTS (OS + cloud neural fallback)', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('tracks word offsets cleanly across chunks, punctuation, and annotated segments', () => {
+    const sample = '  Hello, Grammeron! Learning Hebrew: שלום עולם.';
+    const words = tokenizeSpokenWords(sample);
+    expect(words.map((w) => sample.slice(w.start, w.end))).toEqual([
+      'Hello',
+      'Grammeron',
+      'Learning',
+      'Hebrew',
+      'שלום',
+      'עולם',
+    ]);
+
+    const chunks = splitTextForSpeechWithOffsets(sample, 22);
+    expect(chunks.length).toBeGreaterThan(1);
+    for (const c of chunks) {
+      expect(sample.slice(c.start, c.end)).toBe(c.text);
+    }
+
+    const firstRange = resolveWordRangeAtIndex(chunks[0].text, 0, 0, chunks[0].start);
+    expect(firstRange).not.toBeNull();
+    expect(sample.slice(firstRange!.start, firstRange!.end)).toBe('Hello');
+
+    const baseSegments = [
+      { kind: 'plain' as const, text: 'Hello ', start: 0, end: 6 },
+      { kind: 'issue' as const, text: 'werld', start: 6, end: 11 },
+    ];
+    const highlighted = applySpokenHighlight(baseSegments, { start: 6, end: 11 });
+    expect(highlighted.find((s) => s.isSpoken)?.text).toBe('werld');
+    expect(highlighted.map((s) => s.text).join('')).toBe('Hello werld');
   });
 });
