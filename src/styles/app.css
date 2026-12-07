@@ -1618,6 +1618,27 @@ textarea:focus-visible {
   border-color: #fca5a5;
 }
 
+.tts-control-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.tts-control-group .tts-rate-select {
+  width: auto;
+  min-width: 58px;
+  padding: 0 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tts-control-group .tts-rate-select.tts-rate-compact {
+  height: 28px;
+  min-width: 52px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+
 .btn-tts.speaking {
   background: var(--accent-tint);
   color: var(--accent-primary);
@@ -1825,7 +1846,8 @@ textarea:focus-visible {
 
   /* Prevent iOS WKWebView/Safari auto-zoom when focusing inputs or selects */
   .select-control,
-  .text-input {
+  .text-input,
+  .tts-control-group .tts-rate-select.tts-rate-compact {
     font-size: 16px;
   }
 }
@@ -1877,6 +1899,10 @@ textarea:focus-visible {
 
   .toolbar-group .select-control {
     width: 100%;
+  }
+
+  .toolbar-group .tts-control-group .tts-rate-select {
+    width: auto;
   }
 
   .translate-lang-bar {

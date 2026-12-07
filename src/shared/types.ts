@@ -93,6 +93,7 @@ export interface AppSettings {
   openAiTranslateModel: string;
   openAiTranslateApiKey: string;
   editorFontSize: 'small' | 'medium' | 'large';
+  ttsRate: number;
   persistKeysLocally: boolean;
   uiLanguage: UiLanguageCode;
 }
@@ -129,6 +130,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   openAiTranslateModel: 'gpt-4o-mini',
   openAiTranslateApiKey: '',
   editorFontSize: 'medium',
+  ttsRate: 1,
   persistKeysLocally: true,
   uiLanguage: 'en',
 };

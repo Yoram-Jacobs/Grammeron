@@ -26,6 +26,13 @@ const SHORT_TO_BCP47: Record<string, string> = {
   th: 'th-TH',
 };
 
+export const TTS_SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const;
+
+export function clampTtsRate(rate?: number): number {
+  if (typeof rate !== 'number' || !Number.isFinite(rate)) return 1;
+  return Math.min(2, Math.max(0.5, Math.round(rate * 100) / 100));
+}
+
 export interface SpeechChunk {
   text: string;
   start: number;
@@ -44,6 +51,9 @@ let activeAudioSource: AudioBufferSourceNode | null = null;
 let activeProgressTimer: ReturnType<typeof setInterval> | null = null;
 let activeRangeListener: PluginListenerHandle | null = null;
 let activeClearOnStop: (() => void) | null = null;
+let activePlaybackRate = 1;
+let accumulatedAudioScaledSec = 0;
+let lastAudioTimeSec = 0;
 
 /**
  * Resolves a BCP-47 locale tag suitable for OS/native and cloud TTS engines
@@ -268,6 +278,9 @@ function clearActiveProgressTimer(): void {
 
 function stopWebAudioPlayback(): void {
   clearActiveProgressTimer();
+  activePlaybackRate = 1;
+  accumulatedAudioScaledSec = 0;
+  lastAudioTimeSec = 0;
   if (activeAudioSource) {
     try {
       activeAudioSource.onended = null;
@@ -283,6 +296,28 @@ function stopWebAudioPlayback(): void {
     activeAudioCtx = null;
     void ctx.close().catch(() => undefined);
   }
+}
+
+/**
+ * Updates reading speed live when cloud neural audio is playing.
+ * Returns `true` if updated seamlessly in-place, or `false` if OS/native TTS is
+ * active (caller may choose to restart from the current word).
+ */
+export function setActiveSpeechRate(nextRate: number): boolean {
+  const clamped = clampTtsRate(nextRate);
+  if (activeAudioSource && activeAudioCtx) {
+    const now = activeAudioCtx.currentTime ?? lastAudioTimeSec;
+    accumulatedAudioScaledSec += Math.max(0, now - lastAudioTimeSec) * activePlaybackRate;
+    lastAudioTimeSec = now;
+    activePlaybackRate = clamped;
+    try {
+      activeAudioSource.playbackRate.value = clamped;
+    } catch {
+      // Ignore playbackRate assignment errors in restricted environments.
+    }
+    return true;
+  }
+  return false;
 }
 
 export async function stopSpeaking(): Promise<void> {
@@ -393,7 +428,9 @@ function startTimedWordProgression(
 
 async function playCloudAudio(
   res: SynthesizeSpeechResponse,
-  rawText: string,
+  spokenText: string,
+  baseOffset: number,
+  rate: number,
   sessionId: number,
   prewarmedCtx?: AudioContext | null,
   onWord?: (range: TextRange | null) => void,
@@ -442,20 +479,31 @@ async function playCloudAudio(
 
     const source = ctx.createBufferSource();
     source.buffer = audioBuffer;
+    const initialRate = clampTtsRate(rate);
+    if (source.playbackRate) {
+      source.playbackRate.value = initialRate;
+    }
     source.connect(ctx.destination);
     activeAudioSource = source;
 
     const startAudioTime = ctx.currentTime ?? 0;
+    activePlaybackRate = initialRate;
+    accumulatedAudioScaledSec = 0;
+    lastAudioTimeSec = startAudioTime;
+
     const estDuration =
       typeof audioBuffer.duration === 'number' && audioBuffer.duration > 0
         ? audioBuffer.duration
-        : Math.max(0.6, tokenizeSpokenWords(rawText).length * 0.42);
+        : Math.max(0.6, tokenizeSpokenWords(spokenText).length * 0.42);
 
     startTimedWordProgression(
-      rawText,
-      0,
+      spokenText,
+      baseOffset,
       estDuration,
-      () => (ctx.currentTime ?? startAudioTime) - startAudioTime,
+      () => {
+        const now = ctx.currentTime ?? lastAudioTimeSec;
+        return accumulatedAudioScaledSec + Math.max(0, now - lastAudioTimeSec) * activePlaybackRate;
+      },
       sessionId,
       onWord,
     );
@@ -487,6 +535,8 @@ export type CloudTtsSynthesizer = (args: {
 export interface SpeakTextOptions {
   text: string;
   language: string;
+  rate?: number;
+  startOffset?: number;
   synthesizeCloud?: CloudTtsSynthesizer;
   onWord?: (range: TextRange | null) => void;
   onEnd?: () => void;
@@ -535,9 +585,11 @@ async function waitForWebVoices(
 
 async function tryCloudFallback(
   options: SpeakTextOptions,
-  rawText: string,
+  rawSlice: string,
+  baseOffset: number,
   cleaned: string,
   bcp47: string,
+  rate: number,
   sessionId: number,
   prewarmedCtx?: AudioContext | null,
 ): Promise<{ handled: boolean; errorMessage?: string }> {
@@ -551,7 +603,9 @@ async function tryCloudFallback(
   if (cloudRes.ok && cloudRes.audioBase64) {
     const played = await playCloudAudio(
       cloudRes,
-      rawText,
+      rawSlice,
+      baseOffset,
+      rate,
       sessionId,
       prewarmedCtx,
       options.onWord,
@@ -567,8 +621,11 @@ async function tryCloudFallback(
 }
 
 export async function speakText(options: SpeakTextOptions): Promise<void> {
-  const leadingOffset = options.text.length - options.text.trimStart().length;
-  const cleaned = options.text.trim();
+  const safeStartOffset = Math.max(0, Math.min(options.startOffset ?? 0, options.text.length));
+  const rawSlice = options.text.slice(safeStartOffset);
+  const leadingOffset = safeStartOffset + (rawSlice.length - rawSlice.trimStart().length);
+  const cleaned = rawSlice.trim();
+  const rate = clampTtsRate(options.rate);
   if (!cleaned) {
     options.onWord?.(null);
     options.onEnd?.();
@@ -636,7 +693,7 @@ export async function speakText(options: SpeakTextOptions): Promise<void> {
           fallbackTimer = setTimeout(() => {
             if (sessionId !== activeSessionId || receivedNativeRange) return;
             const startedAt = Date.now();
-            const estDuration = Math.max(0.6, nativeTokens.length * 0.42);
+            const estDuration = Math.max(0.6, (nativeTokens.length * 0.42) / rate);
             startTimedWordProgression(
               cleaned,
               leadingOffset,
@@ -651,7 +708,7 @@ export async function speakText(options: SpeakTextOptions): Promise<void> {
         await TextToSpeech.speak({
           text: cleaned,
           lang: bcp47,
-          rate: 1.0,
+          rate,
           pitch: 1.0,
           volume: 1.0,
           category: 'playback',
@@ -677,9 +734,11 @@ export async function speakText(options: SpeakTextOptions): Promise<void> {
 
     const cloud = await tryCloudFallback(
       options,
-      options.text,
+      rawSlice,
+      safeStartOffset,
       cleaned,
       bcp47,
+      rate,
       sessionId,
       prewarmedCtx,
     );
@@ -698,9 +757,11 @@ export async function speakText(options: SpeakTextOptions): Promise<void> {
   if (!isTtsSupported()) {
     const cloud = await tryCloudFallback(
       options,
-      options.text,
+      rawSlice,
+      safeStartOffset,
       cleaned,
       bcp47,
+      rate,
       sessionId,
       prewarmedCtx,
     );
@@ -726,9 +787,11 @@ export async function speakText(options: SpeakTextOptions): Promise<void> {
   if (!voice && (voices.length > 0 || options.synthesizeCloud)) {
     const cloud = await tryCloudFallback(
       options,
-      options.text,
+      rawSlice,
+      safeStartOffset,
       cleaned,
       bcp47,
+      rate,
       sessionId,
       prewarmedCtx,
     );
@@ -748,7 +811,11 @@ export async function speakText(options: SpeakTextOptions): Promise<void> {
 
   stopWebAudioPlayback();
 
-  const chunks = splitTextForSpeechWithOffsets(options.text);
+  const chunks = splitTextForSpeechWithOffsets(rawSlice).map((c) => ({
+    text: c.text,
+    start: safeStartOffset + c.start,
+    end: safeStartOffset + c.end,
+  }));
 
   const speakChunk = (index: number): void => {
     if (sessionId !== activeSessionId) return;
@@ -762,6 +829,7 @@ export async function speakText(options: SpeakTextOptions): Promise<void> {
     const chunk = chunks[index];
     const utterance = new SpeechSynthesisUtterance(chunk.text);
     utterance.lang = bcp47;
+    utterance.rate = rate;
     if (voice) {
       utterance.voice = voice;
     }
@@ -775,7 +843,7 @@ export async function speakText(options: SpeakTextOptions): Promise<void> {
       boundaryFallbackTimer = setTimeout(() => {
         if (sessionId !== activeSessionId || gotBoundary) return;
         const startedAt = Date.now();
-        const estDuration = Math.max(0.5, chunkTokens.length * 0.42);
+        const estDuration = Math.max(0.5, (chunkTokens.length * 0.42) / rate);
         startTimedWordProgression(
           chunk.text,
           chunk.start,
@@ -827,9 +895,11 @@ export async function speakText(options: SpeakTextOptions): Promise<void> {
       // If local Web SpeechSynthesis fails, try cloud neural TTS before surfacing an error.
       void tryCloudFallback(
         options,
-        options.text,
+        rawSlice,
+        safeStartOffset,
         cleaned,
         bcp47,
+        rate,
         sessionId,
         prewarmedCtx,
       ).then((cloud) => {

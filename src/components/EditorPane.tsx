@@ -34,9 +34,12 @@ import {
 } from '../utils/audioRecorder';
 import { copyToClipboard } from '../utils/clipboard';
 import {
+  clampTtsRate,
   scrollSpokenWordIntoView,
+  setActiveSpeechRate,
   speakText,
   stopSpeaking,
+  TTS_SPEED_OPTIONS,
   type CloudTtsSynthesizer,
 } from '../utils/textToSpeech';
 
@@ -69,6 +72,8 @@ export interface EditorPaneProps {
     payload: RecordedAudioPayload,
   ) => Promise<{ ok: boolean; text?: string; errorMessage?: string }>;
   onSynthesizeSpeech?: CloudTtsSynthesizer;
+  ttsRate?: number;
+  onChangeTtsRate?: (rate: number) => void;
 }
 
 export const EditorPane: React.FC<EditorPaneProps> = ({
@@ -98,8 +103,11 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
   requiredAudioFormat,
   onTranscribeAudio,
   onSynthesizeSpeech,
+  ttsRate,
+  onChangeTtsRate,
 }) => {
   const t = uiStrings ?? getUiStrings('en');
+  const effectiveRate = clampTtsRate(ttsRate);
   const [copied, setCopied] = useState(false);
   const [showContextPreview, setShowContextPreview] = useState(true);
   const [isDictating, setIsDictating] = useState(false);
@@ -291,19 +299,14 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
     }
   };
 
-  const handleToggleSpeak = async () => {
-    setSttError(null);
-    if (isSpeaking) {
-      setIsSpeaking(false);
-      setSpokenRange(null);
-      await stopSpeaking();
-      return;
-    }
+  const startSpeaking = async (rateToUse: number, startOffset = 0) => {
     if (!text.trim()) return;
     setIsSpeaking(true);
     await speakText({
       text,
       language: checkLanguage,
+      rate: rateToUse,
+      startOffset,
       synthesizeCloud: onSynthesizeSpeech,
       onWord: (range) => setSpokenRange(range),
       onEnd: () => {
@@ -316,6 +319,26 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
         setSttError(msg);
       },
     });
+  };
+
+  const handleToggleSpeak = async () => {
+    setSttError(null);
+    if (isSpeaking) {
+      setIsSpeaking(false);
+      setSpokenRange(null);
+      await stopSpeaking();
+      return;
+    }
+    await startSpeaking(effectiveRate);
+  };
+
+  const handleChangeSpeed = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const nextRate = clampTtsRate(Number(e.target.value));
+    onChangeTtsRate?.(nextRate);
+    if (isSpeaking && !setActiveSpeechRate(nextRate)) {
+      const resumeOffset = spokenRange?.start ?? 0;
+      void startSpeaking(nextRate, resumeOffset);
+    }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -401,26 +424,41 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
             </button>
           )}
 
-          <button
-            type="button"
-            className={`btn btn-secondary btn-tts ${isSpeaking ? 'speaking' : ''}`}
-            onClick={() => void handleToggleSpeak()}
-            disabled={!text.trim() && !isSpeaking}
-            title={isSpeaking ? t.stop : t.readAloud}
-            aria-label={isSpeaking ? t.stop : t.readAloud}
-          >
-            {isSpeaking ? (
-              <>
-                <Square size={14} aria-hidden="true" />
-                <span>{t.stop}</span>
-              </>
-            ) : (
-              <>
-                <Volume2 size={15} aria-hidden="true" />
-                <span>{t.readAloud}</span>
-              </>
-            )}
-          </button>
+          <div className="tts-control-group">
+            <button
+              type="button"
+              className={`btn btn-secondary btn-tts ${isSpeaking ? 'speaking' : ''}`}
+              onClick={() => void handleToggleSpeak()}
+              disabled={!text.trim() && !isSpeaking}
+              title={isSpeaking ? t.stop : t.readAloud}
+              aria-label={isSpeaking ? t.stop : t.readAloud}
+            >
+              {isSpeaking ? (
+                <>
+                  <Square size={14} aria-hidden="true" />
+                  <span>{t.stop}</span>
+                </>
+              ) : (
+                <>
+                  <Volume2 size={15} aria-hidden="true" />
+                  <span>{t.readAloud}</span>
+                </>
+              )}
+            </button>
+            <select
+              className="select-control tts-rate-select"
+              value={effectiveRate}
+              onChange={handleChangeSpeed}
+              aria-label={t.speechSpeed}
+              title={t.speechSpeed}
+            >
+              {TTS_SPEED_OPTIONS.map((rate) => (
+                <option key={rate} value={rate}>
+                  {rate}×
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
         <div className="toolbar-group">

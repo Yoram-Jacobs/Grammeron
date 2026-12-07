@@ -447,6 +447,7 @@ describe('Grammeron App UI', () => {
     class MockUtterance {
       text: string;
       lang = '';
+      rate = 1;
       voice: SpeechSynthesisVoice | null = null;
       onboundary: ((ev: { name?: string; charIndex: number; charLength?: number }) => void) | null =
         null;
@@ -464,10 +465,17 @@ describe('Grammeron App UI', () => {
 
     try {
       const bridge = createMockBridge();
+      const saveSpy = vi.spyOn(bridge, 'saveSettings');
       const { container } = render(<App bridge={bridge} />);
 
       const editorReadBtn = screen.getByRole('button', { name: /read aloud/i });
       expect(editorReadBtn).toBeDisabled();
+
+      const speedSelect = screen.getByLabelText(/reading speed/i);
+      fireEvent.change(speedSelect, { target: { value: '1.5' } });
+      await waitFor(() => {
+        expect(saveSpy).toHaveBeenCalledWith(expect.objectContaining({ ttsRate: 1.5 }));
+      });
 
       fireEvent.change(screen.getByLabelText(/document editor/i), {
         target: { value: 'Hello Grammeron!' },
@@ -480,6 +488,7 @@ describe('Grammeron App UI', () => {
       });
       const firstUtterance = speakMock.mock.calls[0][0] as MockUtterance;
       expect(firstUtterance.text).toBe('Hello Grammeron!');
+      expect(firstUtterance.rate).toBe(1.5);
 
       await waitFor(() => {
         expect(container.querySelector('[data-spoken-word="true"]')).toHaveTextContent('Hello');

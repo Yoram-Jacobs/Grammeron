@@ -115,6 +115,10 @@ export function sanitizeSettings(input: unknown): AppSettings {
     ).trim(),
     openAiTranslateApiKey: asString(obj.openAiTranslateApiKey, '', 512).trim(),
     editorFontSize,
+    ttsRate:
+      typeof obj.ttsRate === 'number' && Number.isFinite(obj.ttsRate)
+        ? Math.min(2, Math.max(0.5, Math.round(obj.ttsRate * 100) / 100))
+        : DEFAULT_SETTINGS.ttsRate,
     persistKeysLocally: true,
     uiLanguage: isValidUiLanguage(obj.uiLanguage) ? obj.uiLanguage : DEFAULT_SETTINGS.uiLanguage,
   };

@@ -32,9 +32,12 @@ import {
 } from '../utils/audioRecorder';
 import { copyToClipboard } from '../utils/clipboard';
 import {
+  clampTtsRate,
   scrollSpokenWordIntoView,
+  setActiveSpeechRate,
   speakText,
   stopSpeaking,
+  TTS_SPEED_OPTIONS,
   type CloudTtsSynthesizer,
 } from '../utils/textToSpeech';
 
@@ -65,6 +68,8 @@ export interface TranslatePaneProps {
     payload: RecordedAudioPayload,
   ) => Promise<{ ok: boolean; text?: string; errorMessage?: string }>;
   onSynthesizeSpeech?: CloudTtsSynthesizer;
+  ttsRate?: number;
+  onChangeTtsRate?: (rate: number) => void;
 }
 
 export const TranslatePane: React.FC<TranslatePaneProps> = ({
@@ -92,8 +97,11 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
   requiredAudioFormat,
   onTranscribeAudio,
   onSynthesizeSpeech,
+  ttsRate,
+  onChangeTtsRate,
 }) => {
   const t = uiStrings ?? getUiStrings('en');
+  const effectiveRate = clampTtsRate(ttsRate);
   const [copiedOutput, setCopiedOutput] = useState(false);
   const [replacedNotice, setReplacedNotice] = useState(false);
   const [isDictating, setIsDictating] = useState(false);
@@ -156,23 +164,24 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
     }
   };
 
-  const handleToggleSpeak = async (which: 'source' | 'output') => {
-    setSttError(null);
-    if (speakingTarget === which) {
-      setSpeakingTarget(null);
-      setSpokenState(null);
-      await stopSpeaking();
-      return;
-    }
+  const startSpeakingTarget = async (
+    which: 'source' | 'output',
+    rateToUse: number,
+    startOffset = 0,
+  ) => {
     const content = which === 'source' ? sourceText : translatedText;
     const lang = which === 'source' ? sourceLang : targetLang;
     if (!content.trim()) return;
 
     setSpeakingTarget(which);
-    setSpokenState(null);
+    if (startOffset === 0) {
+      setSpokenState(null);
+    }
     await speakText({
       text: content,
       language: lang,
+      rate: rateToUse,
+      startOffset,
       synthesizeCloud: onSynthesizeSpeech,
       onWord: (range) => {
         setSpokenState(range ? { target: which, range } : null);
@@ -187,6 +196,27 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
         setSttError(msg);
       },
     });
+  };
+
+  const handleToggleSpeak = async (which: 'source' | 'output') => {
+    setSttError(null);
+    if (speakingTarget === which) {
+      setSpeakingTarget(null);
+      setSpokenState(null);
+      await stopSpeaking();
+      return;
+    }
+    await startSpeakingTarget(which, effectiveRate);
+  };
+
+  const handleChangeSpeed = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const nextRate = clampTtsRate(Number(e.target.value));
+    onChangeTtsRate?.(nextRate);
+    if (speakingTarget && !setActiveSpeechRate(nextRate)) {
+      const resumeOffset =
+        spokenState?.target === speakingTarget ? spokenState.range.start : 0;
+      void startSpeakingTarget(speakingTarget, nextRate, resumeOffset);
+    }
   };
 
   const supportsAuto = supportsAutoDetectTranslation(translateProviderId);
@@ -375,26 +405,41 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
                   )}
                 </button>
               )}
-              <button
-                type="button"
-                className={`btn btn-ghost btn-xs btn-tts ${speakingTarget === 'source' ? 'speaking' : ''}`}
-                onClick={() => void handleToggleSpeak('source')}
-                disabled={!sourceText.trim() && speakingTarget !== 'source'}
-                title={speakingTarget === 'source' ? t.stop : t.readAloud}
-                aria-label={speakingTarget === 'source' ? t.stop : `${t.readAloud} source`}
-              >
-                {speakingTarget === 'source' ? (
-                  <>
-                    <Square size={12} aria-hidden="true" />
-                    <span>{t.stop}</span>
-                  </>
-                ) : (
-                  <>
-                    <Volume2 size={13} aria-hidden="true" />
-                    <span>{t.readAloud}</span>
-                  </>
-                )}
-              </button>
+              <div className="tts-control-group">
+                <button
+                  type="button"
+                  className={`btn btn-ghost btn-xs btn-tts ${speakingTarget === 'source' ? 'speaking' : ''}`}
+                  onClick={() => void handleToggleSpeak('source')}
+                  disabled={!sourceText.trim() && speakingTarget !== 'source'}
+                  title={speakingTarget === 'source' ? t.stop : t.readAloud}
+                  aria-label={speakingTarget === 'source' ? t.stop : `${t.readAloud} source`}
+                >
+                  {speakingTarget === 'source' ? (
+                    <>
+                      <Square size={12} aria-hidden="true" />
+                      <span>{t.stop}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Volume2 size={13} aria-hidden="true" />
+                      <span>{t.readAloud}</span>
+                    </>
+                  )}
+                </button>
+                <select
+                  className="select-control tts-rate-select tts-rate-compact"
+                  value={effectiveRate}
+                  onChange={handleChangeSpeed}
+                  aria-label={`${t.speechSpeed} source`}
+                  title={t.speechSpeed}
+                >
+                  {TTS_SPEED_OPTIONS.map((rate) => (
+                    <option key={rate} value={rate}>
+                      {rate}×
+                    </option>
+                  ))}
+                </select>
+              </div>
               <button
                 type="button"
                 className="btn btn-ghost btn-xs"
@@ -490,26 +535,41 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
               {detectedSourceLang ? ` (${detectedSourceLang})` : ''}
             </span>
             <div className="box-header-actions">
-              <button
-                type="button"
-                className={`btn btn-ghost btn-xs btn-tts ${speakingTarget === 'output' ? 'speaking' : ''}`}
-                onClick={() => void handleToggleSpeak('output')}
-                disabled={!translatedText.trim() && speakingTarget !== 'output'}
-                title={speakingTarget === 'output' ? t.stop : t.readAloud}
-                aria-label={speakingTarget === 'output' ? t.stop : `${t.readAloud} translation`}
-              >
-                {speakingTarget === 'output' ? (
-                  <>
-                    <Square size={12} aria-hidden="true" />
-                    <span>{t.stop}</span>
-                  </>
-                ) : (
-                  <>
-                    <Volume2 size={13} aria-hidden="true" />
-                    <span>{t.readAloud}</span>
-                  </>
-                )}
-              </button>
+              <div className="tts-control-group">
+                <button
+                  type="button"
+                  className={`btn btn-ghost btn-xs btn-tts ${speakingTarget === 'output' ? 'speaking' : ''}`}
+                  onClick={() => void handleToggleSpeak('output')}
+                  disabled={!translatedText.trim() && speakingTarget !== 'output'}
+                  title={speakingTarget === 'output' ? t.stop : t.readAloud}
+                  aria-label={speakingTarget === 'output' ? t.stop : `${t.readAloud} translation`}
+                >
+                  {speakingTarget === 'output' ? (
+                    <>
+                      <Square size={12} aria-hidden="true" />
+                      <span>{t.stop}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Volume2 size={13} aria-hidden="true" />
+                      <span>{t.readAloud}</span>
+                    </>
+                  )}
+                </button>
+                <select
+                  className="select-control tts-rate-select tts-rate-compact"
+                  value={effectiveRate}
+                  onChange={handleChangeSpeed}
+                  aria-label={`${t.speechSpeed} translation`}
+                  title={t.speechSpeed}
+                >
+                  {TTS_SPEED_OPTIONS.map((rate) => (
+                    <option key={rate} value={rate}>
+                      {rate}×
+                    </option>
+                  ))}
+                </select>
+              </div>
               <button
                 type="button"
                 className="btn btn-ghost btn-xs"

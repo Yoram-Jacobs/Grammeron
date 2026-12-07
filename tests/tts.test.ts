@@ -5,10 +5,13 @@ import { dispatchCloudSynthesizeSpeech } from '../electron/providers/cloudTts';
 import { applySpokenHighlight } from '../src/shared/textEngine';
 import { DEFAULT_SETTINGS } from '../src/shared/types';
 import {
+  clampTtsRate,
   resolveTtsLanguage,
   resolveWordRangeAtIndex,
+  setActiveSpeechRate,
   speakText,
   splitTextForSpeechWithOffsets,
+  stopSpeaking,
   tokenizeSpokenWords,
 } from '../src/utils/textToSpeech';
 
@@ -97,14 +100,16 @@ describe('multilingual TTS (OS + cloud neural fallback)', () => {
 
     class MockAudioContext {
       state = 'running';
+      currentTime = 0;
       destination = {};
       createBuffer(_channels: number, length: number, _rate: number) {
         const data = new Float32Array(length);
-        return { getChannelData: () => data };
+        return { duration: 2, getChannelData: () => data };
       }
       createBufferSource() {
         return {
           buffer: null,
+          playbackRate: { value: 1 },
           connect: vi.fn(),
           start: startMock,
           stop: vi.fn(),
@@ -172,5 +177,99 @@ describe('multilingual TTS (OS + cloud neural fallback)', () => {
     const highlighted = applySpokenHighlight(baseSegments, { start: 6, end: 11 });
     expect(highlighted.find((s) => s.isSpoken)?.text).toBe('werld');
     expect(highlighted.map((s) => s.text).join('')).toBe('Hello werld');
+  });
+
+  it('applies clamped reading speed, startOffset resume, and live cloud playbackRate updates', async () => {
+    expect(clampTtsRate(undefined)).toBe(1);
+    expect(clampTtsRate(0.2)).toBe(0.5);
+    expect(clampTtsRate(4)).toBe(2);
+    expect(clampTtsRate(1.25)).toBe(1.25);
+
+    const createdSources: Array<{ playbackRate: { value: number } }> = [];
+    const speakMock = vi.fn();
+    const cancelMock = vi.fn();
+    const startMock = vi.fn();
+    const cloudMock = vi.fn(async () => ({
+      ok: true,
+      providerLabel: 'Google Gemini TTS',
+      audioBase64: 'AAAAAA==',
+      mimeType: 'audio/L16;codec=pcm;rate=24000',
+      sampleRate: 24000,
+    }));
+
+    class MockUtterance {
+      text: string;
+      lang = '';
+      rate = 1;
+      voice: SpeechSynthesisVoice | null = null;
+      constructor(text: string) {
+        this.text = text;
+      }
+    }
+
+    class MockAudioContext {
+      state = 'running';
+      currentTime = 0.5;
+      destination = {};
+      createBuffer(_channels: number, length: number, _rate: number) {
+        const data = new Float32Array(length);
+        return { duration: 4, getChannelData: () => data };
+      }
+      createBufferSource() {
+        const src = {
+          buffer: null,
+          playbackRate: { value: 1 },
+          connect: vi.fn(),
+          start: startMock,
+          stop: vi.fn(),
+          disconnect: vi.fn(),
+          onended: null as (() => void) | null,
+        };
+        createdSources.push(src);
+        return src;
+      }
+      close = vi.fn(async () => undefined);
+    }
+
+    vi.stubGlobal('SpeechSynthesisUtterance', MockUtterance);
+    vi.stubGlobal('AudioContext', MockAudioContext);
+    Object.defineProperty(window, 'speechSynthesis', {
+      configurable: true,
+      value: {
+        speak: speakMock,
+        cancel: cancelMock,
+        getVoices: () => [{ lang: 'en-US', name: 'English US', localService: true }],
+      },
+    });
+
+    try {
+      await speakText({
+        text: 'Hello world from Grammeron',
+        language: 'en-US',
+        rate: 1.5,
+        startOffset: 6,
+      });
+      expect(speakMock).toHaveBeenCalledTimes(1);
+      const utt = speakMock.mock.calls[0][0] as MockUtterance;
+      expect(utt.text).toBe('world from Grammeron');
+      expect(utt.rate).toBe(1.5);
+      expect(setActiveSpeechRate(1.75)).toBe(false);
+
+      await speakText({
+        text: 'שלום עולם',
+        language: 'he',
+        rate: 0.75,
+        synthesizeCloud: cloudMock,
+      });
+      expect(createdSources).toHaveLength(1);
+      expect(createdSources[0].playbackRate.value).toBe(0.75);
+      expect(setActiveSpeechRate(1.5)).toBe(true);
+      expect(createdSources[0].playbackRate.value).toBe(1.5);
+
+      await stopSpeaking();
+      expect(setActiveSpeechRate(1)).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

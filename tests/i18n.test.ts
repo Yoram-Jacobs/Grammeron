@@ -128,4 +128,12 @@ describe('i18n connection test localization', () => {
     expect(resolveTextPresentation('en-US', 'Hello world')).toEqual({ dir: 'ltr', lang: 'en-US' });
     expect(resolveTextPresentation('auto', 'Hello world')).toEqual({ dir: 'ltr', lang: undefined });
   });
+
+  it('provides localized speechSpeed labels across all UI languages', () => {
+    for (const option of UI_LANGUAGE_OPTIONS) {
+      const strings = getUiStrings(option.code);
+      expect(strings.speechSpeed.trim().length).toBeGreaterThan(0);
+    }
+    expect(getUiStrings('he').speechSpeed).toBe('מהירות הקראה');
+  });
 });

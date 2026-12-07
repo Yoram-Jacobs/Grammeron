@@ -329,6 +329,15 @@ export const App: React.FC<AppProps> = ({ bridge: injectedBridge, initialText = 
     [settings, bridge],
   );
 
+  const handleChangeTtsRate = useCallback(
+    async (rate: number) => {
+      const next = { ...settings, ttsRate: rate };
+      const saved = await bridge.saveSettings(next);
+      setSettings(saved);
+    },
+    [settings, bridge],
+  );
+
   const handleSwitchTab = useCallback(
     (tab: WorkspaceTab) => {
       setActiveTab(tab);
@@ -618,6 +627,8 @@ export const App: React.FC<AppProps> = ({ bridge: injectedBridge, initialText = 
                   ? (req) => bridge.synthesizeSpeech!({ ...req, settings })
                   : undefined
               }
+              ttsRate={settings.ttsRate}
+              onChangeTtsRate={handleChangeTtsRate}
             />
 
             <IssueSidebar
@@ -681,6 +692,8 @@ export const App: React.FC<AppProps> = ({ bridge: injectedBridge, initialText = 
                 ? (req) => bridge.synthesizeSpeech!({ ...req, settings })
                 : undefined
             }
+            ttsRate={settings.ttsRate}
+            onChangeTtsRate={handleChangeTtsRate}
           />
         )}
       </main>
