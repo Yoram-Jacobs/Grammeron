@@ -133,6 +133,9 @@ describe('i18n connection test localization', () => {
     for (const option of UI_LANGUAGE_OPTIONS) {
       const strings = getUiStrings(option.code);
       expect(strings.speechSpeed.trim().length).toBeGreaterThan(0);
+      expect(strings.guideStep1Items.length).toBeGreaterThanOrEqual(5);
+      expect(strings.guideStep1Items[1]).toContain('0.5×–2×');
+      expect(strings.guideStep2Items[2]).toContain('0.5×–2×');
     }
     expect(getUiStrings('he').speechSpeed).toBe('מהירות הקראה');
   });

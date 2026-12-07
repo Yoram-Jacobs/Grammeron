@@ -342,6 +342,7 @@ const EN_STRINGS: UiStrings = {
   guideStep1Title: '1. Write, Dictate & Check',
   guideStep1Items: [
     'Open the Write & Check tab and type, paste, or click Dictate (microphone) to speak your text.',
+    'Click Read Aloud (and choose 0.5×–2× reading speed) to hear your text spoken aloud with each word highlighted in real time.',
     'Grammeron checks as you type, or click Check Text (Ctrl+Enter).',
     'Review color-coded underlines: Red for spelling, Blue for grammar, punctuation, and wording, and Orange for suggested synonyms.',
     'Hover over any underlined word to apply a replacement or dismiss it, or use the sidebar and Apply All / Undo.',
@@ -350,7 +351,7 @@ const EN_STRINGS: UiStrings = {
   guideStep2Items: [
     'Switch to the Translate tab and choose source/target languages (RTL layout activates automatically for Hebrew and Arabic).',
     'Type text, click Pull from Editor, or use Dictate in the source box, then click Translate.',
-    'Click Copy or Replace Editor Text to send the translation back for further polishing.',
+    'Click Read Aloud (0.5×–2× speed) in either the source or translated box to listen and follow highlighted words, or click Copy / Replace Editor Text.',
   ],
   guideStep3Title: '3. Choose a Checking or AI Provider',
   guideStep3Items: [
@@ -523,6 +524,7 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     guideStep1Title: '1. כתיבה, הכתבה ובדיקה',
     guideStep1Items: [
       'פתח את לשונית כתיבה ובדיקה והקלד, הדבק או לחץ על הכתבה (מיקרופון) כדי לדבר.',
+      'לחץ על הקראה (ובחר מהירות הקראה 0.5×–2×) כדי לשמוע את הטקסט בקול עם הדגשה וקו תחתון חי מתחת לכל מילה בזמן אמת.',
       'Grammeron בודק בזמן ההקלדה, או לחץ על בדוק טקסט (Ctrl+Enter).',
       'סקור קווים תחתונים בצבעים: אדום לאיות, כחול לדקדוק, פיסוק וניסוח, וכתום להצעות מילים נרדפות.',
       'רחף מעל מילה מסומנת כדי להחיל תיקון או לדחות אותו, או השתמש בסרגל הצד וב-החל הכול / בטל.',
@@ -531,7 +533,7 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     guideStep2Items: [
       'עבור ללשונית תרגום ובחר שפת מקור ויעד (פריסת RTL מופעלת אוטומטית לעברית וערבית).',
       'הקלד טקסט, לחץ משוך מהעורך או השתמש בהכתבה בתיבת המקור, ולחץ תרגם.',
-      'לחץ העתק או החלף טקסט בעורך כדי להחזיר את התרגום לליטוש נוסף.',
+      'לחץ על הקראה (0.5×–2×) בתיבת המקור או התרגום כדי להאזין ולעקוב אחר המילים המודגשות, או לחץ העתק / החלף טקסט בעורך.',
     ],
     guideStep3Title: '3. בחירת ספק בדיקה או AI',
     guideStep3Items: [
@@ -699,6 +701,7 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     guideStep1Title: '1. الكتابة والإملاء والتدقيق',
     guideStep1Items: [
       'افتح علامة التبويب كتابة وتدقيق واكتب أو الصق أو انقر إملاء للتحدث.',
+      'انقر على القراءة بصوت عالٍ (واختر سرعة القراءة 0.5×–2×) للاستماع إلى النص مع تمييز كل كلمة وتسطيرها في الوقت الفعلي.',
       'يدقق Grammeron أثناء الكتابة، أو انقر تدقيق النص (Ctrl+Enter).',
       'راجع الخطوط الملونة: الأحمر للإملاء، الأزرق للنحو والترقيم، والبرتقالي للمرادفات.',
       'مرر المؤشر فوق الكلمة المميزة لتطبيق التصحيح أو تجاهله، أو استخدم الشريط الجانبي.',
@@ -707,7 +710,7 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     guideStep2Items: [
       'انتقل إلى علامة التبويب ترجمة واختر لغة المصدر والهدف (يتفعل اتجاه RTL تلقائيًا للعربية والعبرية).',
       'اكتب النص أو انقر جلب من المحرر أو استخدم الإملاء ثم انقر ترجمة.',
-      'انقر نسخ أو استبدال نص المحرر لإرسال الترجمة للتحسين.',
+      'انقر على القراءة بصوت عالٍ (0.5×–2×) في صندوق المصدر أو الترجمة للاستماع ومتابعة الكلمات المميزة، أو انقر نسخ / استبدال نص المحرر.',
     ],
     guideStep3Title: '3. اختيار مزود التدقيق أو الذكاء الاصطناعي',
     guideStep3Items: [
@@ -875,6 +878,7 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     guideStep1Title: '1. Escribir, dictar y revisar',
     guideStep1Items: [
       'Abre la pestaña Escribir y Revisar y escribe, pega o haz clic en Dictar para hablar.',
+      'Haz clic en Leer en voz alta (y elige una velocidad de 0.5×–2×) para escuchar el texto con cada palabra resaltada y subrayada en vivo.',
       'Grammeron revisa mientras escribes, o haz clic en Revisar texto (Ctrl+Enter).',
       'Revisa los subrayados: Rojo para ortografía, Azul para gramática y puntuación, Naranja para sinónimos.',
       'Pasa el cursor sobre una palabra subrayada para aplicar o descartar, o usa la barra lateral.',
@@ -883,7 +887,7 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     guideStep2Items: [
       'Cambia a la pestaña Traducir y elige los idiomas de origen y destino.',
       'Escribe texto, haz clic en Traer del editor o usa Dictar, luego haz clic en Traducir.',
-      'Haz clic en Copiar o Reemplazar texto del editor para seguir editando.',
+      'Haz clic en Leer en voz alta (0.5×–2×) en el cuadro de origen o traducción para escuchar y seguir las palabras resaltadas, o haz clic en Copiar / Reemplazar texto.',
     ],
     guideStep3Title: '3. Elegir un proveedor de revisión o IA',
     guideStep3Items: [
@@ -1051,6 +1055,7 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     guideStep1Title: '1. Écrire, dicter et vérifier',
     guideStep1Items: [
       'Ouvrez l’onglet Écrire et Vérifier et saisissez, collez ou cliquez sur Dicter.',
+      'Cliquez sur Lire à voix haute (et choisissez la vitesse 0.5×–2×) pour écouter votre texte avec surlignage mot à mot en direct.',
       'Grammeron vérifie pendant la saisie, ou cliquez sur Vérifier le texte (Ctrl+Entrée).',
       'Consultez les soulignements : Rouge pour l’orthographe, Bleu pour la grammaire et Orange pour les synonymes.',
       'Survolez un mot souligné pour appliquer ou ignorer, ou utilisez le panneau latéral.',
@@ -1059,7 +1064,7 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     guideStep2Items: [
       'Passez à l’onglet Traduire et choisissez les langues source et cible.',
       'Saisissez du texte, cliquez sur Importer de l’éditeur ou utilisez Dicter, puis cliquez sur Traduire.',
-      'Cliquez sur Copier ou Remplacer le texte pour continuer l’édition.',
+      'Cliquez sur Lire à voix haute (0.5×–2×) dans le texte source ou traduit pour écouter en suivant les mots, ou sur Copier / Remplacer le texte.',
     ],
     guideStep3Title: '3. Choisir un fournisseur',
     guideStep3Items: [
@@ -1227,6 +1232,7 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     guideStep1Title: '1. Schreiben, diktieren & prüfen',
     guideStep1Items: [
       'Öffnen Sie Schreiben & Prüfen und tippen, fügen Sie ein oder klicken Sie auf Diktieren.',
+      'Klicken Sie auf Vorlesen (mit Geschwindigkeit 0.5×–2×), um den Text mit Live-Wortmarkierung anzuhören.',
       'Grammeron prüft beim Tippen, oder klicken Sie auf Text prüfen (Strg+Eingabe).',
       'Farbige Unterstreichungen: Rot für Rechtschreibung, Blau für Grammatik, Orange für Synonyme.',
       'Fahren Sie über ein markiertes Wort, um einen Vorschlag anzuwenden oder zu verwerfen.',
@@ -1235,7 +1241,7 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     guideStep2Items: [
       'Wechseln Sie zu Übersetzen und wählen Sie Ausgangs- und Zielsprache.',
       'Text eingeben, Aus Editor übernehmen oder Diktieren nutzen, dann Übersetzen klicken.',
-      'Kopieren oder Editortext ersetzen klicken, um weiterzuarbeiten.',
+      'Klicken Sie im Quell- oder Übersetzungsfeld auf Vorlesen (0.5×–2×) zum Mithören mit Worthervorhebung oder auf Kopieren / Editortext ersetzen.',
     ],
     guideStep3Title: '3. Anbieter wählen',
     guideStep3Items: [
@@ -1403,6 +1409,7 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     guideStep1Title: '1. Escrever, ditar e verificar',
     guideStep1Items: [
       'Abra Escrever e Verificar e digite, cole ou clique em Ditar.',
+      'Clique em Ler em voz alta (velocidade 0.5×–2×) para ouvir o texto com destaque em cada palavra em tempo real.',
       'O Grammeron verifica enquanto você digita ou ao clicar em Verificar texto.',
       'Sublinhados: Vermelho para ortografia, Azul para gramática e Laranja para sinônimos.',
       'Passe o mouse sobre uma palavra marcada para aplicar ou ignorar.',
@@ -1411,7 +1418,7 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     guideStep2Items: [
       'Vá para a aba Traduzir e escolha os idiomas.',
       'Digite, clique em Puxar do editor ou use Ditar, depois clique em Traduzir.',
-      'Clique em Copiar ou Substituir texto do editor.',
+      'Clique em Ler em voz alta (0.5×–2×) na origem ou tradução para ouvir e acompanhar as palavras, ou em Copiar / Substituir texto.',
     ],
     guideStep3Title: '3. Escolher provedor',
     guideStep3Items: [
@@ -1578,6 +1585,7 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     guideStep1Title: '1. Scrivi, detta e controlla',
     guideStep1Items: [
       'Apri Scrivi e Controlla e digita, incolla o fai clic su Detta.',
+      'Fai clic su Leggi ad alta voce (velocità 0.5×–2×) per ascoltare il testo con l’evidenziazione in tempo reale di ogni parola.',
       'Grammeron controlla mentre scrivi o al clic su Controlla testo.',
       'Sottolineature: Rosso per ortografia, Blu per grammatica, Arancione per sinonimi.',
       'Passa il mouse su una parola sottolineata per applicare o ignorare.',
@@ -1586,7 +1594,7 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     guideStep2Items: [
       'Passa a Traduci e scegli le lingue.',
       'Scrivi, fai clic su Importa dall’editor o usa Detta, poi Traduci.',
-      'Fai clic su Copia o Sostituisci testo editor.',
+      'Fai clic su Leggi ad alta voce (0.5×–2×) nel testo di origine o tradotto per seguire la lettura, oppure su Copia / Sostituisci testo.',
     ],
     guideStep3Title: '3. Scegli un provider',
     guideStep3Items: [
@@ -1753,6 +1761,7 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     guideStep1Title: '1. Schrijven, dicteren & controleren',
     guideStep1Items: [
       'Open Schrijven & Controleren en typ, plak of klik op Dicteren.',
+      'Klik op Voorlezen (kies snelheid 0.5×–2×) om de tekst hardop te horen terwijl elk woord live wordt gemarkeerd.',
       'Grammeron controleert tijdens het typen of na klikken op Tekst controleren.',
       'Onderstrepingen: Rood voor spelling, Blauw voor grammatica, Oranje voor synoniemen.',
       'Beweeg over een gemarkeerd woord om toe te passen of te negeren.',
@@ -1761,7 +1770,7 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     guideStep2Items: [
       'Ga naar Vertalen en kies bron- en doeltaal.',
       'Typ tekst, klik op Uit editor halen of gebruik Dicteren en klik op Vertalen.',
-      'Klik op Kopiëren of Editortekst vervangen.',
+      'Klik op Voorlezen (0.5×–2×) in het bron- of vertaalvak om mee te lezen, of op Kopiëren / Editortekst vervangen.',
     ],
     guideStep3Title: '3. Provider kiezen',
     guideStep3Items: [
@@ -1928,6 +1937,7 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     guideStep1Title: '1. Pisanie, dyktowanie i sprawdzanie',
     guideStep1Items: [
       'Otwórz Pisz i Sprawdzaj i wpisz, wklej lub kliknij Dyktuj.',
+      'Kliknij Czytaj na głos (prędkość 0.5×–2×), aby odsłuchać tekst z podświetleniem każdego wymawianego słowa.',
       'Grammeron sprawdza podczas pisania lub po kliknięciu Sprawdź tekst.',
       'Podkreślenia: Czerwony — pisownia, Niebieski — gramatyka, Pomarańczowy — synonimy.',
       'Najedź na podkreślone słowo, aby zastosować lub odrzucić.',
@@ -1936,7 +1946,7 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     guideStep2Items: [
       'Przejdź do Tłumacz i wybierz języki.',
       'Wpisz tekst, kliknij Pobierz z edytora lub użyj Dyktuj, a potem Tłumacz.',
-      'Kliknij Kopiuj lub Zastąp tekst w edytorze.',
+      'Kliknij Czytaj na głos (0.5×–2×) w tekście źródłowym lub tłumaczeniu, aby ćwiczyć ze śledzeniem słów, lub Kopiuj / Zastąp tekst.',
     ],
     guideStep3Title: '3. Wybór dostawcy',
     guideStep3Items: [
@@ -2103,6 +2113,7 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     guideStep1Title: '1. Письмо, диктовка и проверка',
     guideStep1Items: [
       'Откройте вкладку Письмо и проверка и введите, вставьте или нажмите Диктовка.',
+      'Нажмите Прочитать вслух (скорость 0.5×–2×), чтобы прослушать текст с подсветкой каждого слова в реальном времени.',
       'Grammeron проверяет по мере ввода, либо нажмите Проверить текст (Ctrl+Enter).',
       'Цветные подчёркивания: Красный — орфография, Синий — грамматика, Оранжевый — синонимы.',
       'Наведите на слово для применения или отклонения, либо используйте боковую панель.',
@@ -2111,7 +2122,7 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     guideStep2Items: [
       'Перейдите на вкладку Перевод и выберите языки.',
       'Введите текст, нажмите Взять из редактора или Диктовка, затем Перевести.',
-      'Нажмите Копировать или Заменить текст в редакторе.',
+      'Нажмите Прочитать вслух (0.5×–2×) в поле оригинала или перевода для прослушивания с подсветкой слов, либо Копировать / Заменить текст.',
     ],
     guideStep3Title: '3. Выбор провайдера',
     guideStep3Items: [
@@ -2278,6 +2289,7 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     guideStep1Title: '1. Письмо, диктування і перевірка',
     guideStep1Items: [
       'Відкрийте вкладку Письмо і перевірка та введіть, вставте або натисніть Диктування.',
+      'Натисніть Прочитати вголос (швидкість 0.5×–2×), щоб прослухати текст із підсвічуванням кожного слова в реальному часі.',
       'Grammeron перевіряє під час введення, або натисніть Перевірити текст (Ctrl+Enter).',
       'Кольорові підкреслення: Червоний — орфографія, Синій — граматика, Помаранчевий — синоніми.',
       'Наведіть курсор на підкреслене слово, щоб застосувати або відхилити виправлення.',
@@ -2286,7 +2298,7 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     guideStep2Items: [
       'Перейдіть на вкладку Переклад і виберіть мови.',
       'Введіть текст, натисніть Взяти з редактора або Диктування, потім Перекласти.',
-      'Натисніть Копіювати або Замінити текст редактора.',
+      'Натисніть Прочитати вголос (0.5×–2×) в оригіналі або перекладі для прослуховування з підсвічуванням слів, або Копіювати / Замінити текст.',
     ],
     guideStep3Title: '3. Вибір провайдера',
     guideStep3Items: [
@@ -2453,6 +2465,7 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     guideStep1Title: '1. 入力・音声入力・チェック',
     guideStep1Items: [
       '「作成・校正」タブを開き、入力、貼り付け、または「音声入力」をクリックします。',
+      '「読み上げ」（速度 0.5×–2×）をクリックすると、各単語をリアルタイムでハイライトしながら音声で読み上げます。',
       '入力中に自動チェック、または「文章をチェック」(Ctrl+Enter) をクリックします。',
       '色分けされた下線：赤＝スペル、青＝文法・句読点、オレンジ＝類義語。',
       '下線の単語にカーソルを合わせて適用または無視、または右側のサイドバーを使います。',
@@ -2461,7 +2474,7 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     guideStep2Items: [
       '「翻訳」タブに切り替え、原文・訳文の言語を選択します。',
       '入力、「エディタから取得」、または「音声入力」を使い、「翻訳する」をクリックします。',
-      '「コピー」または「エディタを置換」で編集に戻せます。',
+      '原文または訳文の「読み上げ」（0.5×–2×）で単語のハイライトを見ながら聴いたり、「コピー」「エディタを置換」を使えます。',
     ],
     guideStep3Title: '3. プロバイダーの選択',
     guideStep3Items: [
@@ -2628,6 +2641,7 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     guideStep1Title: '1. 写作、语音输入与检查',
     guideStep1Items: [
       '打开“写作与检查”标签页，输入、粘贴或点击“语音输入”。',
+      '点击“朗读”（可选择 0.5×–2× 朗读语速）即可收听语音播报，并实时高亮和下划线同步当前单词。',
       'Grammeron 会在输入时检查，或点击“检查文本”(Ctrl+Enter)。',
       '彩色下划线：红色代表拼写，蓝色代表语法标点，橙色代表同义词建议。',
       '悬停在带下划线的单词上即可应用或忽略，也可使用右侧边栏。',
@@ -2636,7 +2650,7 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     guideStep2Items: [
       '切换到“翻译”标签页并选择源语言和目标语言。',
       '输入文本、点击“从编辑器获取”或使用语音输入，然后点击“翻译”。',
-      '点击“复制”或“替换编辑器文本”继续润色。',
+      '在原文或译文框中点击“朗读”（0.5×–2× 语速）边听边跟读高亮词汇，或点击“复制 / 替换编辑器文本”。',
     ],
     guideStep3Title: '3. 选择服务商',
     guideStep3Items: [
@@ -2803,6 +2817,7 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     guideStep1Title: '1. Skriv, dikter & tjek',
     guideStep1Items: [
       'Åbn Skriv & Tjek og skriv, indsæt eller klik på Dikter.',
+      'Klik på Læs op (vælg hastighed 0.5×–2×) for at få teksten læst højt med live markering af hvert ord.',
       'Grammeron tjekker mens du skriver, eller klik på Tjek tekst.',
       'Understregninger: Rød til stavning, Blå til grammatik, Orange til synonymer.',
       'Hold musen over et markeret ord for at anvende eller afvise.',
@@ -2811,7 +2826,7 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     guideStep2Items: [
       'Skift til Oversæt og vælg sprog.',
       'Skriv, klik på Hent fra editor eller brug Dikter, og klik derefter Oversæt.',
-      'Klik på Kopiér eller Erstat editortekst.',
+      'Klik på Læs op (0.5×–2×) i kilde- eller oversættelsesfeltet for at lytte og følge ordmarkeringen, eller klik Kopiér / Erstat editortekst.',
     ],
     guideStep3Title: '3. Vælg udbyder',
     guideStep3Items: [
@@ -2978,6 +2993,7 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     guideStep1Title: '1. Skriv, diktera & granska',
     guideStep1Items: [
       'Öppna Skriv & Granska och skriv, klistra in eller klicka på Diktera.',
+      'Klicka på Läs upp (hastighet 0.5×–2×) för att lyssna på texten med live-markering av varje talat ord.',
       'Grammeron granskar medan du skriver, eller klicka på Granska text.',
       'Understrykningar: Röd för stavning, Blå för grammatik, Orange för synonymer.',
       'Håll musen över ett markerat ord för att tillämpa eller avfärda.',
@@ -2986,7 +3002,7 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     guideStep2Items: [
       'Byt till Översätt och välj språk.',
       'Skriv, klicka på Hämta från redigeraren eller använd Diktera och klicka på Översätt.',
-      'Klicka på Kopiera eller Ersätt redigerartext.',
+      'Klicka på Läs upp (0.5×–2×) i käll- eller översättningsrutan för att lyssna och följa markerade ord, eller på Kopiera / Ersätt redigerartext.',
     ],
     guideStep3Title: '3. Välj leverantör',
     guideStep3Items: [
@@ -3155,6 +3171,7 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     guideStep1Title: '1. เขียน พูด และตรวจข้อความ',
     guideStep1Items: [
       'เปิดแท็บ เขียนและตรวจ แล้วพิมพ์ วาง หรือคลิก พูดเพื่อพิมพ์ (ไมโครโฟน) เพื่อพูดข้อความ',
+      'คลิก อ่านออกเสียง (เลือกความเร็ว 0.5×–2×) เพื่อฟังเสียงอ่านพร้อมไฮไลต์และขีดเส้นใต้คำที่กำลังอ่านแบบเรียลไทม์',
       'Grammeron จะตรวจอัตโนมัติระหว่างพิมพ์ หรือคลิก ตรวจข้อความ (Ctrl+Enter)',
       'ดูเส้นใต้แยกตามสี: สีแดง สำหรับการสะกดคำ สีน้ำเงิน สำหรับไวยากรณ์/วรรคตอน/สำนวน และ สีส้ม สำหรับคำพ้องแนะนำ',
       'ชี้เมาส์ที่คำที่มีเส้นใต้เพื่อเลือกใช้หรือข้าม หรือใช้แถบด้านข้างและ ใช้ทั้งหมด / เลิกทำ',
@@ -3163,7 +3180,7 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     guideStep2Items: [
       'สลับไปยังแท็บ แปลภาษา และเลือกภาษาต้นทาง/ปลายทาง',
       'พิมพ์ข้อความ คลิก ดึงจากตัวแก้ไข หรือใช้ พูดเพื่อพิมพ์ ในช่องต้นฉบับ แล้วคลิก แปลภาษา',
-      'คลิก คัดลอก หรือ แทนที่ข้อความในตัวแก้ไข เพื่อส่งคำแปลกลับไปขัดเกลาต่อ',
+      'คลิก อ่านออกเสียง (ความเร็ว 0.5×–2×) ได้ทั้งช่องต้นฉบับและคำแปลเพื่อฝึกฟังพร้อมดูคำที่ไฮไลต์ หรือคลิก คัดลอก / แทนที่ข้อความในตัวแก้ไข',
     ],
     guideStep3Title: '3. เลือกผู้ให้บริการตรวจหรือ AI',
     guideStep3Items: [

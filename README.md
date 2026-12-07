@@ -9,7 +9,15 @@
 
 - **17 שפות** עבור לוקליזציה של ממשק המשתמש, כללי כתיבה/דקדוק ותרגום (`אנגלית`, `עברית`, `ערבית`, `ספרדית`, `צרפתית`, `גרמנית`, `פורטוגלית`, `איטלקית`, `הולנדית`, `פולנית`, `רוסית`, `אוקראינית`, `יפנית`, `סינית`, `דנית`, `שוודית`, `תאילנדית`), עם תמיכה אוטומטית ב-RTL עבור עברית וערבית.
 - **ארכיטקטורה ששמה את הפרטיות בראש סדר העדיפויות**: **מצב לא-מקוון בלבד** מובנה, הצפנת פרטי זיהוי במחזיק המפתחות של מערכת ההפעלה (`safeStorage`), רנדרר Electron במרחב מוגן (sandboxed), פיוזז (Fuses) נעולים של Electron, ואפשרויות בדיקה / Ollama מקומיות בלבד.
-- **הכתבה קולית**: הכתבת שמע ישירה הן בעורך והן בחלונית התרגום.
+- **הכתבה קולית והקראה בקול (Read Aloud)**: הכתבת שמע ישירה והקראה בקול בכל אחת מ-17 השפות הן בעורך והן בחלונית התרגום (טקסט מקור ותרגום), עם **הדגשה וקו תחתון חי מתחת לכל מילה בזמן ההקראה**, **בקרת מהירות הקראה (`0.5×`–`2×`)** הנשמרת בין הפעלות, ומעבר אוטומטי ל-Cloud Neural TTS (`Google Gemini` / `OpenAI`) כאשר קול מערכת ההפעלה לשפה אינו מותקן מקומית.
+
+### שימוש בהקראה בקול (Read Aloud)
+
+1. **בעורך הכתיבה (כתיבה ובדיקה)** או **במתרגם (טקסט מקור ופלט מתורגם)**, לחץ על **הקראה** כדי להקריא את הטקסט בשפת היעד שנבחרה (או בזיהוי שפה אוטומטי).
+2. **עקיבה והדגשה של מילים**: בזמן ההקראה כל מילה הנאמרת מודגשת ומסומנת בקו תחתון בזמן אמת ונגללת אוטומטית למרכז התצוגה — שימושי במיוחד ללימוד ותרגול שפות.
+3. **שינוי מהירות ההקראה (`0.5×`–`2×`)**: בחר מהירות (`0.5×`, `0.75×`, `1×`, `1.25×`, `1.5×`, `1.75×`, `2×`) בתפריט שליד כפתור ההקראה; אפשר לשנות את המהירות גם תוך כדי ההקראה והבחירה נשמרת אוטומטית.
+4. **תמיכה בכל השפות**: ב-Windows, macOS, Linux, Android ו-iOS האפליקציה משתמשת בקול המקומי של המכשיר, ואם שפה מסוימת אינה מותקנת במערכת, היא עוברת אוטומטית להקראה בענן באמצעות מפתח ה-API של **Google Gemini** או **OpenAI** שמוגדר בהגדרות.
+5. לחץ על **עצור** בכל רגע כדי להפסיק את ההקראה.
 
 ---
 
@@ -112,7 +120,15 @@ Local-first standalone desktop writing assistant, grammar checker, and translato
 
 - **17 Languages** for UI localization, writing/grammar rules, and translation (`English`, `Hebrew`, `Arabic`, `Spanish`, `French`, `German`, `Portuguese`, `Italian`, `Dutch`, `Polish`, `Russian`, `Ukrainian`, `Japanese`, `Chinese`, `Danish`, `Swedish`, `Thai`), with automatic RTL support for Hebrew and Arabic.
 - **Privacy-First Architecture**: Built-in **Offline-Only Mode**, OS keychain credential encryption (`safeStorage`), sandboxed Electron renderer, locked Electron Fuses, and local-only checking/Ollama options.
-- **Voice Dictation**: Direct audio dictation in both the editor and translation pane.
+- **Voice Dictation & Read Aloud**: Direct audio dictation and multilingual Read Aloud across all 17 languages in both the editor and translation boxes (source and translated output), featuring **real-time word highlighting & underlining** synced to speech, **persisted speed control (`0.5×`–`2×`)**, and automatic fallback to Cloud Neural TTS (`Google Gemini` / `OpenAI`) when a local OS voice for a language is unavailable.
+
+### Using Read Aloud (Text-to-Speech)
+
+1. In the **Editor (Write & Check)** or **Translator (Source Text and Translated Output)**, click **Read Aloud** to hear the text spoken in the active language (with automatic script detection when set to Auto).
+2. **Live Word Tracking**: While reading aloud, each spoken word is highlighted and underlined in real time and scrolled into view automatically to help with language learning.
+3. **Reading Speed (`0.5×`–`2×`)**: Choose `0.5×`, `0.75×`, `1×`, `1.25×`, `1.5×`, `1.75×`, or `2×` from the selector beside **Read Aloud**. You can adjust speed even mid-playback, and your preference is saved automatically.
+4. **All Languages Supported**: Grammeron uses native OS voices on Windows, macOS, Linux, Android, and iOS, and automatically falls back to **Google Gemini** or **OpenAI** Neural TTS when a local voice pack is not installed on your device (when configured in Settings and not in Offline-Only Mode).
+5. Click **Stop** at any time to end playback.
 
 ---
 
