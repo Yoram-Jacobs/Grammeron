@@ -1690,6 +1690,7 @@ textarea:focus-visible {
 }
 
 .guide-step ol,
+.guide-step ul,
 .guide-step p {
   margin: 0;
   font-size: 13px;
@@ -1697,8 +1698,9 @@ textarea:focus-visible {
   color: var(--text-secondary);
 }
 
-.guide-step ol {
-  padding-left: 18px;
+.guide-step ol,
+.guide-step ul {
+  padding-inline-start: 18px;
   display: flex;
   flex-direction: column;
   gap: 4px;

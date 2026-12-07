@@ -61,11 +61,11 @@ export const HowToUseModal: React.FC<HowToUseModalProps> = ({ isOpen, onClose, u
 
           <section className="guide-step">
             <h3>{t.guideStep3Title}</h3>
-            <ol>
+            <ul>
               {t.guideStep3Items.map((item, idx) => (
                 <li key={idx}>{item}</li>
               ))}
-            </ol>
+            </ul>
           </section>
 
           <section className="guide-step">
