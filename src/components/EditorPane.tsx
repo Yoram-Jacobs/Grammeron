@@ -33,6 +33,7 @@ import {
   type RecordedAudioPayload,
 } from '../utils/audioRecorder';
 import { copyToClipboard } from '../utils/clipboard';
+import { syncTextareaAutoHeight } from '../utils/textareaAutoSize';
 import {
   clampTtsRate,
   scrollSpokenWordIntoView,
@@ -147,6 +148,13 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
       scrollSpokenWordIntoView(textareaRef.current, backdropRef.current);
     }
   }, [spokenRange]);
+
+  useEffect(() => {
+    const syncHeight = () => syncTextareaAutoHeight(textareaRef.current);
+    syncHeight();
+    window.addEventListener('resize', syncHeight);
+    return () => window.removeEventListener('resize', syncHeight);
+  }, [text, fontSize]);
 
   useEffect(() => {
     setHoveredPopover((prev) => {

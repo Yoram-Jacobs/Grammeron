@@ -31,6 +31,7 @@ import {
   type RecordedAudioPayload,
 } from '../utils/audioRecorder';
 import { copyToClipboard } from '../utils/clipboard';
+import { syncTextareaAutoHeight } from '../utils/textareaAutoSize';
 import {
   clampTtsRate,
   scrollSpokenWordIntoView,
@@ -249,6 +250,16 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
       scrollSpokenWordIntoView(outputTextareaRef.current, outputBackdropRef.current);
     }
   }, [spokenState]);
+
+  useEffect(() => {
+    const syncHeights = () => {
+      syncTextareaAutoHeight(sourceTextareaRef.current);
+      syncTextareaAutoHeight(outputTextareaRef.current);
+    };
+    syncHeights();
+    window.addEventListener('resize', syncHeights);
+    return () => window.removeEventListener('resize', syncHeights);
+  }, [sourceText, translatedText]);
   const providerMeta = {
     label: transDesc.shortLabel,
     external: !transDesc.alwaysLocal && !transDesc.requiresLocalOllama,

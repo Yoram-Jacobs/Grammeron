@@ -532,4 +532,46 @@ describe('Grammeron App UI', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('auto-expands textareas on compact mobile viewports and resets on desktop', async () => {
+    const { syncTextareaAutoHeight } = await import('../src/utils/textareaAutoSize');
+    const ta = document.createElement('textarea');
+    let clientH = 220;
+    let scrollH = 410;
+    Object.defineProperty(ta, 'clientHeight', { get: () => clientH });
+    Object.defineProperty(ta, 'scrollHeight', { get: () => scrollH });
+
+    const origW = window.innerWidth;
+    const origH = window.innerHeight;
+    try {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: 844 });
+
+      syncTextareaAutoHeight(ta);
+      expect(ta.style.height).toBe('410px');
+      expect(ta.style.overflowY).toBe('hidden');
+
+      // Caps very long text at 65% viewport height with scroll
+      scrollH = 900;
+      syncTextareaAutoHeight(ta);
+      expect(ta.style.height).toBe(`${Math.round(844 * 0.65)}px`);
+      expect(ta.style.overflowY).toBe('auto');
+
+      // Resets to CSS baseline when text fits inside min-height
+      scrollH = 140;
+      syncTextareaAutoHeight(ta);
+      expect(ta.style.height).toBe('');
+      expect(ta.style.overflowY).toBe('');
+
+      // Clears inline overrides on wide desktop viewports
+      scrollH = 410;
+      syncTextareaAutoHeight(ta);
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 });
+      syncTextareaAutoHeight(ta);
+      expect(ta.style.height).toBe('');
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: origW });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: origH });
+    }
+  });
 });

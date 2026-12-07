@@ -1822,7 +1822,8 @@ textarea:focus-visible {
   }
 
   .editor-surface {
-    min-height: 200px;
+    flex-direction: column;
+    min-height: clamp(250px, 40dvh, 360px);
   }
 
   .issue-sidebar {
@@ -1844,11 +1845,30 @@ textarea:focus-visible {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .translate-box {
+    min-height: auto;
+  }
+
+  .translate-surface {
+    flex-direction: column;
+    min-height: clamp(210px, 32dvh, 300px);
+  }
+
+  .editor-textarea,
+  .translate-textarea {
+    min-height: 100%;
+  }
+
   /* Prevent iOS WKWebView/Safari auto-zoom when focusing inputs or selects */
   .select-control,
   .text-input,
   .tts-control-group .tts-rate-select.tts-rate-compact {
     font-size: 16px;
+  }
+
+  .tts-control-group .tts-rate-select.tts-rate-compact {
+    height: 30px;
+    padding: 0 5px;
   }
 }
 
@@ -1879,9 +1899,18 @@ textarea:focus-visible {
   }
 
   .pane-toolbar,
-  .translate-header,
-  .translate-box-header {
+  .translate-header {
     padding: 10px 12px;
+  }
+
+  .translate-box-header {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+
+  .box-header-actions,
+  .ollama-action-group {
+    gap: 4px 6px;
   }
 
   .pane-toolbar .btn {
@@ -1911,7 +1940,7 @@ textarea:focus-visible {
   }
 
   .translate-lang-bar .inline-field {
-    flex: 1 1 110px;
+    flex: 1 1 125px;
   }
 
   .translate-lang-bar .select-control {
@@ -1919,7 +1948,7 @@ textarea:focus-visible {
   }
 
   .editor-surface {
-    min-height: 175px;
+    min-height: clamp(240px, 36dvh, 320px);
   }
 
   .editor-textarea,
@@ -1934,7 +1963,11 @@ textarea:focus-visible {
   }
 
   .translate-box {
-    min-height: 175px;
+    min-height: auto;
+  }
+
+  .translate-surface {
+    min-height: clamp(200px, 30dvh, 280px);
   }
 
   .translate-textarea,
