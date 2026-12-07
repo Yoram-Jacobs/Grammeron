@@ -11,8 +11,10 @@ export interface ActiveAudioRecording {
   cancel: () => void;
 }
 
-function arrayBufferToBase64(buffer: ArrayBuffer): string {
-  const bytes = new Uint8Array(buffer);
+const TARGET_SAMPLE_RATE = 16_000;
+const MAX_WAV_PCM_SAMPLES = 4_000_000; // ~4m10s @ 16kHz mono (~8 MB WAV, safely within 20MB base64 limit)
+
+function arrayBufferToBase64(bytes: Uint8Array): string {
   const chunkSize = 0x8000;
   let binary = '';
   for (let i = 0; i < bytes.length; i += chunkSize) {
@@ -21,21 +23,226 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
   return btoa(binary);
 }
 
-async function decodeBlobToPcm16k(blob: Blob): Promise<number[]> {
+/**
+ * Downmixes multi-channel float samples to mono and resamples to 16 kHz via
+ * linear interpolation (used as a pure fallback when OfflineAudioContext is absent).
+ */
+export function resampleTo16kMono(
+  channels: Float32Array[],
+  sourceSampleRate: number,
+): Float32Array {
+  if (channels.length === 0 || channels[0].length === 0) {
+    return new Float32Array(0);
+  }
+  const sourceLen = channels[0].length;
+  const mono = new Float32Array(sourceLen);
+  const channelCount = channels.length;
+  for (let i = 0; i < sourceLen; i += 1) {
+    let sum = 0;
+    for (let c = 0; c < channelCount; c += 1) {
+      sum += channels[c][i] ?? 0;
+    }
+    mono[i] = sum / channelCount;
+  }
+
+  if (!Number.isFinite(sourceSampleRate) || sourceSampleRate <= 0 || sourceSampleRate === TARGET_SAMPLE_RATE) {
+    return mono;
+  }
+
+  const ratio = sourceSampleRate / TARGET_SAMPLE_RATE;
+  const targetLen = Math.max(1, Math.round(sourceLen / ratio));
+  const output = new Float32Array(targetLen);
+  for (let i = 0; i < targetLen; i += 1) {
+    const srcPos = i * ratio;
+    const idx = Math.floor(srcPos);
+    const frac = srcPos - idx;
+    const s0 = mono[Math.min(idx, sourceLen - 1)];
+    const s1 = mono[Math.min(idx + 1, sourceLen - 1)];
+    output[i] = s0 + (s1 - s0) * frac;
+  }
+  return output;
+}
+
+/**
+ * Removes DC offset, detects dead-silent / noise-only clips, trims excess
+ * leading/trailing silence (keeping 200ms onset/offset padding), and gently
+ * boosts very quiet microphone recordings so STT models don't hallucinate words.
+ */
+export function preprocessSpeechPcm16k(samples: Float32Array): {
+  samples: Float32Array;
+  isSilent: boolean;
+} {
+  if (samples.length === 0) {
+    return { samples, isSilent: true };
+  }
+
+  let mean = 0;
+  for (let i = 0; i < samples.length; i += 1) {
+    mean += samples[i];
+  }
+  mean /= samples.length;
+
+  const centered = new Float32Array(samples.length);
+  let peak = 0;
+  for (let i = 0; i < samples.length; i += 1) {
+    const v = samples[i] - mean;
+    centered[i] = v;
+    const abs = Math.abs(v);
+    if (abs > peak) peak = abs;
+  }
+
+  // Evaluate max 100ms window RMS so long pauses around a short phrase still count as speech.
+  const winLen = Math.min(centered.length, 1600);
+  let maxWindowRms = 0;
+  if (winLen > 0) {
+    let winSq = 0;
+    for (let i = 0; i < winLen; i += 1) {
+      winSq += centered[i] * centered[i];
+    }
+    maxWindowRms = Math.sqrt(winSq / winLen);
+    for (let i = winLen; i < centered.length; i += 1) {
+      const entering = centered[i];
+      const leaving = centered[i - winLen];
+      winSq += entering * entering - leaving * leaving;
+      const rms = Math.sqrt(Math.max(0, winSq) / winLen);
+      if (rms > maxWindowRms) maxWindowRms = rms;
+    }
+  }
+
+  // Gate dead/muted microphone streams (>=100ms) while letting short synthetic buffers pass.
+  if (centered.length >= 1600 && peak < 0.008 && maxWindowRms < 0.0025) {
+    return { samples: new Float32Array(0), isSilent: true };
+  }
+  if (peak < 1e-5) {
+    return { samples: new Float32Array(0), isSilent: true };
+  }
+
+  const trimThreshold = Math.max(0.005, peak * 0.03);
+  let firstSpeech = -1;
+  let lastSpeech = -1;
+  for (let i = 0; i < centered.length; i += 1) {
+    if (Math.abs(centered[i]) >= trimThreshold) {
+      if (firstSpeech === -1) firstSpeech = i;
+      lastSpeech = i;
+    }
+  }
+
+  const padSamples = 3200; // 200ms padding @ 16kHz preserves initial/final consonants
+  const start = firstSpeech === -1 ? 0 : Math.max(0, firstSpeech - padSamples);
+  const end = lastSpeech === -1 ? centered.length : Math.min(centered.length, lastSpeech + padSamples + 1);
+  const trimmed = centered.slice(start, end);
+
+  let trimmedPeak = 0;
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const abs = Math.abs(trimmed[i]);
+    if (abs > trimmedPeak) trimmedPeak = abs;
+  }
+
+  if (trimmedPeak > 0.008 && trimmedPeak < 0.3) {
+    const gain = Math.min(4, 0.55 / trimmedPeak);
+    for (let i = 0; i < trimmed.length; i += 1) {
+      trimmed[i] = Math.max(-0.98, Math.min(0.98, trimmed[i] * gain));
+    }
+  }
+
+  return { samples: trimmed, isSilent: false };
+}
+
+/**
+ * Encodes 16 kHz mono float samples into a standard uncompressed 16-bit PCM WAV byte stream.
+ */
+export function encodePcm16kToWavBytes(samples: Float32Array): Uint8Array {
+  const dataByteLength = samples.length * 2;
+  const buffer = new ArrayBuffer(44 + dataByteLength);
+  const view = new DataView(buffer);
+
+  const writeAscii = (offset: number, str: string) => {
+    for (let i = 0; i < str.length; i += 1) {
+      view.setUint8(offset + i, str.charCodeAt(i));
+    }
+  };
+
+  writeAscii(0, 'RIFF');
+  view.setUint32(4, 36 + dataByteLength, true);
+  writeAscii(8, 'WAVE');
+  writeAscii(12, 'fmt ');
+  view.setUint32(16, 16, true); // PCM fmt chunk size
+  view.setUint16(20, 1, true); // Linear PCM
+  view.setUint16(22, 1, true); // Mono
+  view.setUint32(24, TARGET_SAMPLE_RATE, true);
+  view.setUint32(28, TARGET_SAMPLE_RATE * 2, true); // Byte rate
+  view.setUint16(32, 2, true); // Block align
+  view.setUint16(34, 16, true); // Bits per sample
+  writeAscii(36, 'data');
+  view.setUint32(40, dataByteLength, true);
+
+  let offset = 44;
+  for (let i = 0; i < samples.length; i += 1) {
+    const clamped = Math.max(-1, Math.min(1, samples[i]));
+    const int16 = clamped < 0 ? Math.round(clamped * 0x8000) : Math.round(clamped * 0x7fff);
+    view.setInt16(offset, int16, true);
+    offset += 2;
+  }
+
+  return new Uint8Array(buffer);
+}
+
+async function decodeBlobToPcm16k(blob: Blob): Promise<Float32Array | null> {
   const AudioCtx =
     window.AudioContext ||
     (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!AudioCtx) return [];
+  if (!AudioCtx) return null;
 
-  const ctx = new AudioCtx({ sampleRate: 16000 });
+  const ctx = new AudioCtx();
   try {
     const raw = await blob.arrayBuffer();
     const decoded = await ctx.decodeAudioData(raw.slice(0));
-    const channelData = decoded.getChannelData(0);
-    return Array.from(channelData);
+    const channels: Float32Array[] = [];
+    for (let c = 0; c < decoded.numberOfChannels; c += 1) {
+      channels.push(decoded.getChannelData(c));
+    }
+
+    if (decoded.sampleRate === TARGET_SAMPLE_RATE) {
+      return resampleTo16kMono(channels, TARGET_SAMPLE_RATE);
+    }
+
+    const OfflineCtx =
+      window.OfflineAudioContext ||
+      (window as unknown as { webkitOfflineAudioContext?: typeof OfflineAudioContext })
+        .webkitOfflineAudioContext;
+
+    if (OfflineCtx) {
+      try {
+        const targetFrames = Math.max(1, Math.ceil(decoded.duration * TARGET_SAMPLE_RATE));
+        const offline = new OfflineCtx(1, targetFrames, TARGET_SAMPLE_RATE);
+        const src = offline.createBufferSource();
+        src.buffer = decoded;
+        src.connect(offline.destination);
+        src.start(0);
+        const rendered = await offline.startRendering();
+        return rendered.getChannelData(0).slice();
+      } catch {
+        // Fall back to deterministic linear resampling below.
+      }
+    }
+
+    return resampleTo16kMono(channels, decoded.sampleRate);
   } finally {
     await ctx.close().catch(() => undefined);
   }
+}
+
+function selectPreferredRecorderMime(): string | undefined {
+  if (typeof MediaRecorder.isTypeSupported !== 'function') {
+    return undefined;
+  }
+  const candidates = [
+    'audio/webm;codecs=opus',
+    'audio/webm',
+    'audio/ogg;codecs=opus',
+    'audio/mp4',
+  ];
+  return candidates.find((mime) => MediaRecorder.isTypeSupported(mime));
 }
 
 export async function startMicrophoneRecording(options?: {
@@ -46,12 +253,20 @@ export async function startMicrophoneRecording(options?: {
     throw new Error('Microphone recording is not supported in this environment.');
   }
 
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-  const preferredMime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-    ? 'audio/webm;codecs=opus'
-    : 'audio/webm';
-  const recorder = new MediaRecorder(stream, { mimeType: preferredMime });
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: {
+      channelCount: { ideal: 1 },
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+    },
+  });
+  const preferredMime = selectPreferredRecorderMime();
+  const recorder = preferredMime
+    ? new MediaRecorder(stream, { mimeType: preferredMime })
+    : new MediaRecorder(stream);
   const chunks: Blob[] = [];
+  let cancelled = false;
 
   recorder.ondataavailable = (event) => {
     if (event.data && event.data.size > 0) {
@@ -72,20 +287,49 @@ export async function startMicrophoneRecording(options?: {
       new Promise<RecordedAudioPayload>((resolve, reject) => {
         recorder.onstop = async () => {
           stopTracks();
+          if (cancelled) {
+            reject(new Error('Recording cancelled.'));
+            return;
+          }
           try {
-            const mimeType = recorder.mimeType || 'audio/webm';
-            const blob = new Blob(chunks, { type: mimeType });
-            const audioBase64 =
-              captureFormat === 'encoded' || captureFormat === 'both'
-                ? arrayBufferToBase64(await blob.arrayBuffer())
-                : '';
+            const rawMimeType = (recorder.mimeType || preferredMime || 'audio/webm').split(';')[0];
+            const blob = new Blob(chunks, { type: recorder.mimeType || rawMimeType });
+
+            const rawPcm = await decodeBlobToPcm16k(blob).catch(() => null);
+            let cleanedPcm: Float32Array = new Float32Array(0);
+            if (rawPcm !== null) {
+              const processed = preprocessSpeechPcm16k(rawPcm);
+              if (processed.isSilent) {
+                reject(
+                  new Error(
+                    'No clear speech was detected. Check your microphone input and try speaking clearly.',
+                  ),
+                );
+                return;
+              }
+              cleanedPcm = processed.samples;
+            }
+
+            let audioBase64 = '';
+            let mimeType = rawMimeType;
+            if (captureFormat === 'encoded' || captureFormat === 'both') {
+              if (cleanedPcm.length > 0 && cleanedPcm.length <= MAX_WAV_PCM_SAMPLES) {
+                const wavBytes = encodePcm16kToWavBytes(cleanedPcm);
+                audioBase64 = arrayBufferToBase64(wavBytes);
+                mimeType = 'audio/wav';
+              } else {
+                audioBase64 = arrayBufferToBase64(new Uint8Array(await blob.arrayBuffer()));
+              }
+            }
+
             const pcm16k =
               captureFormat === 'pcm16k' || captureFormat === 'both'
-                ? await decodeBlobToPcm16k(blob).catch(() => [])
+                ? Array.from(cleanedPcm)
                 : [];
+
             resolve({
               audioBase64,
-              mimeType: mimeType.split(';')[0],
+              mimeType,
               pcm16k,
             });
           } catch (err) {
@@ -96,9 +340,12 @@ export async function startMicrophoneRecording(options?: {
           stopTracks();
           reject(new Error('Audio recording failed.'));
         };
-        recorder.stop();
+        if (recorder.state !== 'inactive') {
+          recorder.stop();
+        }
       }),
     cancel: () => {
+      cancelled = true;
       if (recorder.state !== 'inactive') {
         recorder.stop();
       }

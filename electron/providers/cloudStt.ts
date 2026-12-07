@@ -8,11 +8,50 @@ import { validateHttpUrl } from '../ipcValidation';
 
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 
+const NON_SPEECH_ARTIFACT_RE =
+  /^(?:\[(?:silence|inaudible|no[\s_-]?speech|no[\s_-]?audio|blank[\s_-]?audio|music|applause|noise|laughter|background\s+noise)\]|\((?:silence|inaudible|no[\s_-]?speech|no[\s_-]?audio|blank[\s_-]?audio|music|applause|noise)\)|subtitles\s+by\b.*|transcribed\s+by\b.*|captioned\s+by\b.*|amara\.org.*|\.+)$/i;
+
+/**
+ * Cleans STT transcript output and discards known non-speech tags or captioning
+ * artifacts that audio models hallucinate on quiet/noisy segments.
+ */
+export function sanitizeSttTranscript(raw: string): string {
+  let text = (raw || '').trim();
+  if (!text) return '';
+
+  // Strip surrounding markdown code fences or balanced quote wrappers occasionally emitted by LLMs.
+  text = text.replace(/^```(?:\w+)?\s*([\s\S]*?)\s*```$/i, '$1').trim();
+  if (
+    (text.startsWith('"') && text.endsWith('"')) ||
+    (text.startsWith("'") && text.endsWith("'"))
+  ) {
+    text = text.slice(1, -1).trim();
+  }
+
+  // Filter pure non-speech / caption credit lines.
+  const keptLines = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !NON_SPEECH_ARTIFACT_RE.test(line));
+
+  return keptLines.join(' ').replace(/\s+/g, ' ').trim();
+}
+
 export function mapLanguageToIso639(language: string): string | undefined {
   const trimmed = (language || '').trim().toLowerCase();
   if (!trimmed || trimmed === 'auto') return undefined;
   const base = trimmed.split('-')[0];
   return /^[a-z]{2,3}$/.test(base) ? base : undefined;
+}
+
+function resolveAudioFilename(mimeType: string): string {
+  const mime = (mimeType || '').toLowerCase();
+  if (mime.includes('wav')) return 'dictation.wav';
+  if (mime.includes('ogg')) return 'dictation.ogg';
+  if (mime.includes('mp4') || mime.includes('m4a') || mime.includes('aac')) return 'dictation.m4a';
+  if (mime.includes('mpeg') || mime.includes('mp3')) return 'dictation.mp3';
+  if (mime.includes('flac')) return 'dictation.flac';
+  return 'dictation.webm';
 }
 
 function decodeBase64ToBytes(base64: string): Uint8Array<ArrayBuffer> {
@@ -44,7 +83,7 @@ async function transcribeWithGemini(
 
   const langHint =
     req.language && req.language !== 'auto'
-      ? ` The spoken language is ${req.language}.`
+      ? ` The spoken language is ${req.language}. Keep the transcript in that spoken language unless another language is clearly spoken.`
       : '';
   const endpoint = `${GEMINI_API_BASE}/${encodeURIComponent(model)}:generateContent`;
 
@@ -56,12 +95,24 @@ async function transcribeWithGemini(
         'x-goog-api-key': apiKey,
       },
       body: JSON.stringify({
+        systemInstruction: {
+          parts: [
+            {
+              text:
+                'You are a strictly verbatim speech-to-text transcriber. ' +
+                'Transcribe ONLY the exact words clearly spoken in the audio. ' +
+                'NEVER invent, guess, extrapolate, complete cut-off sentences, paraphrase, correct the speaker, or translate. ' +
+                'If the audio contains only silence, breathing, clicks, music, or unintelligible noise with no clear speech, return an empty string. ' +
+                'Output ONLY the verbatim transcript text with standard punctuation, and no commentary, tags, quotes, or brackets.',
+            },
+          ],
+        },
         contents: [
           {
             role: 'user',
             parts: [
               {
-                text: `Transcribe the spoken audio verbatim with accurate punctuation and capitalization.${langHint} Return only the transcribed text.`,
+                text: `Transcribe the spoken audio strictly word-for-word.${langHint}`,
               },
               {
                 inlineData: {
@@ -72,7 +123,11 @@ async function transcribeWithGemini(
             ],
           },
         ],
-        generationConfig: { temperature: 0 },
+        generationConfig: {
+          temperature: 0,
+          topP: 0.1,
+          topK: 1,
+        },
       }),
     });
 
@@ -90,11 +145,11 @@ async function transcribeWithGemini(
     const payload = (await res.json()) as {
       candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
     };
-    const text =
+    const rawText =
       payload.candidates?.[0]?.content?.parts
         ?.map((p) => p.text ?? '')
-        .join('')
-        .trim() ?? '';
+        .join('') ?? '';
+    const text = sanitizeSttTranscript(rawText);
 
     return { ok: true, text, providerLabel };
   } catch (err) {
@@ -129,10 +184,12 @@ async function transcribeWithOpenAiAudio(
   const isGroq = base.includes('groq.com');
   const whisperModel = isGroq ? 'whisper-large-v3' : 'whisper-1';
 
+  const mime = req.mimeType || 'audio/webm';
   const bytes = decodeBase64ToBytes(req.audioBase64);
   const form = new FormData();
-  form.append('file', new Blob([bytes], { type: req.mimeType || 'audio/webm' }), 'dictation.webm');
+  form.append('file', new Blob([bytes], { type: mime }), resolveAudioFilename(mime));
   form.append('model', whisperModel);
+  form.append('temperature', '0');
   const iso = mapLanguageToIso639(req.language);
   if (iso) {
     form.append('language', iso);
@@ -159,7 +216,7 @@ async function transcribeWithOpenAiAudio(
     }
 
     const payload = (await res.json()) as { text?: unknown };
-    const text = typeof payload.text === 'string' ? payload.text.trim() : '';
+    const text = typeof payload.text === 'string' ? sanitizeSttTranscript(payload.text) : '';
     return { ok: true, text, providerLabel };
   } catch (err) {
     return {

@@ -1,7 +1,13 @@
-import { describe, expect, it } from 'vitest';
-import { dispatchTranscribeAudio } from '../electron/providers/stt';
+import { describe, expect, it, vi } from 'vitest';
+import { dispatchCloudTranscribeAudio, sanitizeSttTranscript } from '../electron/providers/cloudStt';
+import { dispatchTranscribeAudio, mapLanguageToWhisperName } from '../electron/providers/stt';
 import { resolveSttCapability } from '../src/shared/providerRegistry';
 import { DEFAULT_SETTINGS } from '../src/shared/types';
+import {
+  encodePcm16kToWavBytes,
+  preprocessSpeechPcm16k,
+  resampleTo16kMono,
+} from '../src/utils/audioRecorder';
 
 describe('stt & capability routing', () => {
   it('resolves encoded vs pcm16k capability from provider and offline settings', () => {
@@ -32,32 +38,128 @@ describe('stt & capability routing', () => {
     ).toEqual({ provider: 'local-whisper', audioFormat: 'pcm16k' });
   });
 
-  it('transcribes via injected local Whisper adapter without Electron', async () => {
-    let capturedLang: unknown;
+  it('transcribes via injected local Whisper adapter with anti-hallucination settings and full language mapping', async () => {
+    expect(mapLanguageToWhisperName('ru-RU')).toBe('russian');
+    expect(mapLanguageToWhisperName('uk')).toBe('ukrainian');
+    expect(mapLanguageToWhisperName('ar-SA')).toBe('arabic');
+    expect(mapLanguageToWhisperName('zh-TW')).toBe('chinese');
+
+    let capturedOptions: Record<string, unknown> | undefined;
     const res = await dispatchTranscribeAudio(
       { pcm16k: [0.1, -0.1, 0.2], language: 'he-IL' },
       { ...DEFAULT_SETTINGS, offlineOnly: true },
       fetch,
       async () => async (_audio, options) => {
-        capturedLang = options?.language;
+        capturedOptions = options;
         return { text: '  שלום עולם  ' };
       },
     );
 
     expect(res.ok).toBe(true);
     expect(res.text).toBe('שלום עולם');
-    expect(capturedLang).toBe('hebrew');
+    expect(capturedOptions).toMatchObject({
+      task: 'transcribe',
+      language: 'hebrew',
+      do_sample: false,
+      temperature: 0,
+      no_repeat_ngram_size: 3,
+      chunk_length_s: 30,
+      stride_length_s: 5,
+    });
   });
 
-  it('returns validation_error when local Whisper receives empty pcm16k samples', async () => {
-    const res = await dispatchTranscribeAudio(
+  it('skips silent local Whisper buffers and validates empty samples', async () => {
+    const missing = await dispatchTranscribeAudio(
       { pcm16k: [], language: 'en-US' },
       { ...DEFAULT_SETTINGS, offlineOnly: true },
       fetch,
       async () => async () => ({ text: 'never called' }),
     );
+    expect(missing.ok).toBe(false);
+    expect(missing.error?.code).toBe('validation_error');
 
-    expect(res.ok).toBe(false);
-    expect(res.error?.code).toBe('validation_error');
+    const pipeSpy = vi.fn(async () => ({ text: 'Should not run on silence' }));
+    const silentSamples = new Array<number>(3200).fill(0.0005);
+    const silentRes = await dispatchTranscribeAudio(
+      { pcm16k: silentSamples, language: 'en-US' },
+      { ...DEFAULT_SETTINGS, offlineOnly: true },
+      fetch,
+      async () => pipeSpy,
+    );
+    expect(silentRes.ok).toBe(true);
+    expect(silentRes.text).toBe('');
+    expect(pipeSpy).not.toHaveBeenCalled();
+  });
+
+  it('downmixes, resamples to 16kHz, trims/normalizes speech PCM, and writes valid WAV headers', () => {
+    const left = new Float32Array(4800).fill(0.4);
+    const right = new Float32Array(4800).fill(0.2);
+    const resampled = resampleTo16kMono([left, right], 48000);
+    expect(resampled.length).toBe(1600);
+    expect(resampled[0]).toBeCloseTo(0.3, 4);
+
+    const silentResult = preprocessSpeechPcm16k(new Float32Array(3200).fill(0.001));
+    expect(silentResult.isSilent).toBe(true);
+
+    // 1 second of silence + quiet speech burst + 1 second of silence @ 16kHz
+    const signal = new Float32Array(40_000);
+    for (let i = 16_000; i < 19_200; i += 1) {
+      signal[i] = Math.sin(i * 0.1) * 0.1;
+    }
+    const processed = preprocessSpeechPcm16k(signal);
+    expect(processed.isSilent).toBe(false);
+    expect(processed.samples.length).toBeLessThan(signal.length);
+    const peak = Math.max(...Array.from(processed.samples, Math.abs));
+    expect(peak).toBeGreaterThan(0.35);
+
+    const wav = encodePcm16kToWavBytes(new Float32Array([0, 0.5, -0.5]));
+    expect(wav.byteLength).toBe(44 + 6);
+    expect(String.fromCharCode(...wav.slice(0, 4))).toBe('RIFF');
+    expect(String.fromCharCode(...wav.slice(8, 12))).toBe('WAVE');
+  });
+
+  it('strips non-speech artifacts and sends strict verbatim settings to Gemini and Whisper APIs', async () => {
+    expect(sanitizeSttTranscript('[silence]\nHello there.')).toBe('Hello there.');
+    expect(sanitizeSttTranscript('```\n"Exact words."\n```')).toBe('Exact words.');
+    expect(sanitizeSttTranscript('(Blank Audio)')).toBe('');
+
+    const geminiFetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          candidates: [{ content: { parts: [{ text: '[silence]\nspoken verbatim' }] } }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    const geminiRes = await dispatchCloudTranscribeAudio(
+      { audioBase64: 'AAAA', mimeType: 'audio/wav', language: 'en-US' },
+      { ...DEFAULT_SETTINGS, checkProvider: 'gemini-check', geminiCheckApiKey: 'AIza-key' },
+      geminiFetch,
+    );
+    expect(geminiRes?.ok).toBe(true);
+    expect(geminiRes?.text).toBe('spoken verbatim');
+
+    const geminiBody = JSON.parse(String(geminiFetch.mock.calls[0][1]?.body));
+    expect(geminiBody.systemInstruction.parts[0].text).toContain('NEVER invent');
+    expect(geminiBody.generationConfig).toEqual({ temperature: 0, topP: 0.1, topK: 1 });
+
+    const groqFetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ text: ' Exact transcript ' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    const groqRes = await dispatchCloudTranscribeAudio(
+      { audioBase64: 'AAAA', mimeType: 'audio/wav', language: 'he-IL' },
+      { ...DEFAULT_SETTINGS, checkProvider: 'groq-check', groqCheckApiKey: 'gsk-key' },
+      groqFetch,
+    );
+    expect(groqRes?.ok).toBe(true);
+    expect(groqRes?.text).toBe('Exact transcript');
+    const form = groqFetch.mock.calls[0][1]?.body as FormData;
+    expect(form.get('temperature')).toBe('0');
+    expect(form.get('language')).toBe('he');
+    expect((form.get('file') as File).name).toBe('dictation.wav');
   });
 });

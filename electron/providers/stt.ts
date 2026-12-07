@@ -3,7 +3,11 @@ import type {
   TranscribeAudioRequest,
   TranscribeAudioResponse,
 } from '../../src/shared/types';
-import { dispatchCloudTranscribeAudio, mapLanguageToIso639 } from './cloudStt';
+import {
+  dispatchCloudTranscribeAudio,
+  mapLanguageToIso639,
+  sanitizeSttTranscript,
+} from './cloudStt';
 
 export type WhisperPipeline = (
   audio: Float32Array,
@@ -15,16 +19,59 @@ export type LocalWhisperLoader = () => Promise<WhisperPipeline>;
 let cachedWhisperPipeline: WhisperPipeline | null = null;
 let cachedWhisperPromise: Promise<WhisperPipeline> | null = null;
 
-function mapLanguageToWhisperName(language: string): string | undefined {
+const ISO_TO_WHISPER_LANGUAGE: Record<string, string> = {
+  ar: 'arabic',
+  cs: 'czech',
+  da: 'danish',
+  de: 'german',
+  el: 'greek',
+  en: 'english',
+  es: 'spanish',
+  fa: 'persian',
+  fi: 'finnish',
+  fr: 'french',
+  he: 'hebrew',
+  hi: 'hindi',
+  hu: 'hungarian',
+  id: 'indonesian',
+  it: 'italian',
+  iw: 'hebrew',
+  ja: 'japanese',
+  ko: 'korean',
+  nb: 'norwegian',
+  nl: 'dutch',
+  nn: 'norwegian',
+  no: 'norwegian',
+  pl: 'polish',
+  pt: 'portuguese',
+  ro: 'romanian',
+  ru: 'russian',
+  sv: 'swedish',
+  th: 'thai',
+  tr: 'turkish',
+  uk: 'ukrainian',
+  vi: 'vietnamese',
+  zh: 'chinese',
+};
+
+export function mapLanguageToWhisperName(language: string): string | undefined {
   const iso = mapLanguageToIso639(language);
   if (!iso) return undefined;
-  if (iso === 'en') return 'english';
-  if (iso === 'he' || iso === 'iw') return 'hebrew';
-  if (iso === 'es') return 'spanish';
-  if (iso === 'fr') return 'french';
-  if (iso === 'de') return 'german';
-  if (iso === 'th') return 'thai';
-  return undefined;
+  return ISO_TO_WHISPER_LANGUAGE[iso];
+}
+
+function isNearSilentPcm(samples: number[]): boolean {
+  if (samples.length < 1600) return false;
+  let peak = 0;
+  let sq = 0;
+  for (let i = 0; i < samples.length; i += 1) {
+    const v = samples[i];
+    const abs = Math.abs(v);
+    if (abs > peak) peak = abs;
+    sq += v * v;
+  }
+  const rms = Math.sqrt(sq / samples.length);
+  return peak < 0.008 && rms < 0.0025;
 }
 
 async function getLocalWhisperPipeline(): Promise<WhisperPipeline> {
@@ -85,14 +132,23 @@ export async function dispatchTranscribeAudio(
     };
   }
 
+  if (isNearSilentPcm(req.pcm16k)) {
+    return { ok: true, text: '', providerLabel };
+  }
+
   try {
     const pipe = await whisperLoader();
     const whisperLang = mapLanguageToWhisperName(req.language);
     const result = await pipe(Float32Array.from(req.pcm16k), {
       task: 'transcribe',
+      chunk_length_s: 30,
+      stride_length_s: 5,
+      do_sample: false,
+      temperature: 0,
+      no_repeat_ngram_size: 3,
       ...(whisperLang ? { language: whisperLang } : {}),
     });
-    const text = typeof result?.text === 'string' ? result.text.trim() : '';
+    const text = typeof result?.text === 'string' ? sanitizeSttTranscript(result.text) : '';
     return { ok: true, text, providerLabel };
   } catch (err) {
     return {
