@@ -4,8 +4,8 @@ const MOBILE_BREAKPOINT_HEIGHT = 620;
 /**
  * On compact/mobile viewports where the whole page scrolls vertically, expands
  * the textarea smoothly beyond its CSS min-height baseline up to a generous
- * viewport cap so dictation and translations remain readable without cramped
- * 3-line inner scroll boxes. Resets inline sizing on desktop layouts.
+ * viewport cap while keeping vertical scrolling (`overflow-y: auto`) active so
+ * all lines remain accessible. Resets inline sizing on desktop layouts.
  */
 export function syncTextareaAutoHeight(el: HTMLTextAreaElement | null): void {
   if (!el || typeof window === 'undefined') return;
@@ -27,18 +27,15 @@ export function syncTextareaAutoHeight(el: HTMLTextAreaElement | null): void {
   el.style.height = 'auto';
   const scrollHeight = el.scrollHeight;
 
+  // Always keep vertical scrolling enabled on compact viewports so long text
+  // or soft-keyboard resizing never traps lines out of view.
+  el.style.overflowY = 'auto';
+
   if (scrollHeight <= 0 || scrollHeight <= baseHeight) {
     el.style.height = '';
-    el.style.overflowY = '';
     return;
   }
 
-  const maxHeightPx = Math.max(360, Math.round(window.innerHeight * 0.65));
-  if (scrollHeight > maxHeightPx) {
-    el.style.height = `${maxHeightPx}px`;
-    el.style.overflowY = 'auto';
-  } else {
-    el.style.height = `${scrollHeight}px`;
-    el.style.overflowY = 'hidden';
-  }
+  const maxHeightPx = Math.max(360, Math.round(window.innerHeight * 0.58));
+  el.style.height = `${Math.min(scrollHeight, maxHeightPx)}px`;
 }

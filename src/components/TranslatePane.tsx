@@ -259,7 +259,7 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
     syncHeights();
     window.addEventListener('resize', syncHeights);
     return () => window.removeEventListener('resize', syncHeights);
-  }, [sourceText, translatedText]);
+  }, [sourceText, translatedText, isTranslating, translateError]);
   const providerMeta = {
     label: transDesc.shortLabel,
     external: !transDesc.alwaysLocal && !transDesc.requiresLocalOllama,

@@ -549,19 +549,19 @@ describe('Grammeron App UI', () => {
 
       syncTextareaAutoHeight(ta);
       expect(ta.style.height).toBe('410px');
-      expect(ta.style.overflowY).toBe('hidden');
-
-      // Caps very long text at 65% viewport height with scroll
-      scrollH = 900;
-      syncTextareaAutoHeight(ta);
-      expect(ta.style.height).toBe(`${Math.round(844 * 0.65)}px`);
       expect(ta.style.overflowY).toBe('auto');
 
-      // Resets to CSS baseline when text fits inside min-height
+      // Caps very long text at 58% viewport height with scroll
+      scrollH = 900;
+      syncTextareaAutoHeight(ta);
+      expect(ta.style.height).toBe(`${Math.round(844 * 0.58)}px`);
+      expect(ta.style.overflowY).toBe('auto');
+
+      // Resets height to CSS baseline when text fits inside min-height while keeping scroll enabled
       scrollH = 140;
       syncTextareaAutoHeight(ta);
       expect(ta.style.height).toBe('');
-      expect(ta.style.overflowY).toBe('');
+      expect(ta.style.overflowY).toBe('auto');
 
       // Clears inline overrides on wide desktop viewports
       scrollH = 410;

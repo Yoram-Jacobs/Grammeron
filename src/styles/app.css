@@ -467,6 +467,8 @@ textarea:focus-visible {
   flex: 1;
   border: none;
   resize: none;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   padding: 20px 22px;
   background: transparent;
   color: var(--text-primary);
@@ -1257,6 +1259,8 @@ textarea:focus-visible {
   flex: 1;
   border: none;
   resize: none;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   padding: 16px;
   font-family: var(--font-editor);
   font-size: 16px;
@@ -1858,7 +1862,11 @@ textarea:focus-visible {
 
   .editor-textarea,
   .translate-textarea {
+    flex: 1 0 auto;
     min-height: 100%;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
   }
 
   /* Prevent iOS WKWebView/Safari auto-zoom when focusing inputs or selects */
