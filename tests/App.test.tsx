@@ -574,4 +574,46 @@ describe('Grammeron App UI', () => {
       Object.defineProperty(window, 'innerHeight', { configurable: true, value: origH });
     }
   });
+
+  it('reports iPhone/iPad platform hints in mobile bridge when running on iOS', async () => {
+    const { Capacitor } = await import('@capacitor/core');
+    const { createGrammeronBridge } = await import('../src/services/bridge');
+
+    const origGrammeron = window.grammeron;
+    delete window.grammeron;
+    const platformSpy = vi.spyOn(Capacitor, 'getPlatform');
+    try {
+      const bridge = createGrammeronBridge();
+
+      platformSpy.mockReturnValue('ios');
+      const ollamaIos = await bridge.ensureOllamaRunning();
+      expect(ollamaIos.ok).toBe(false);
+      expect(ollamaIos.message).toContain('iPhone/iPad');
+
+      const sttIos = await bridge.transcribeAudio({
+        audioBase64: 'AAAA',
+        mimeType: 'audio/mp4',
+        language: 'en',
+        settings: { ...DEFAULT_SETTINGS },
+      });
+      expect(sttIos.ok).toBe(false);
+      expect(sttIos.error?.message).toContain('On iPhone/iPad,');
+
+      platformSpy.mockReturnValue('android');
+      const ollamaAndroid = await bridge.ensureOllamaRunning();
+      expect(ollamaAndroid.message).toContain('On mobile,');
+
+      const sttAndroid = await bridge.transcribeAudio({
+        audioBase64: 'AAAA',
+        mimeType: 'audio/webm',
+        language: 'en',
+        settings: { ...DEFAULT_SETTINGS },
+      });
+      expect(sttAndroid.ok).toBe(false);
+      expect(sttAndroid.error?.message).toContain('On Android,');
+    } finally {
+      platformSpy.mockRestore();
+      window.grammeron = origGrammeron;
+    }
+  });
 });

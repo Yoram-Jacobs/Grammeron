@@ -62,7 +62,7 @@ curl -fsSL https://raw.githubusercontent.com/Yoram-Jacobs/Grammeron/main/install
 ### התקנה ב-Android וב-iPhone / iPad
 
 - **Android (`.apk`)**: הורידו את `Grammeron-v1.0.2-android.apk` (או את גרסת ה-APK האחרונה) מ-[GitHub Releases](https://github.com/Yoram-Jacobs/Grammeron/releases/latest) בטלפון ופתחו אותו להתקנה (אשרו התקנה ממקורות לא מוכרים כשתתבקשו).
-- **iPhone / iPad (`.ipa`)**: הורידו את `Grammeron-v1.0.2-ios-unsigned.ipa` (או את הגרסה החתומה) מ-[GitHub Releases](https://github.com/Yoram-Jacobs/Grammeron/releases/latest) והתקינו עם [AltStore](https://altstore.io/) או [Sideloadly](https://sideloadly.io/) (או דרך TestFlight כאשר מוגדרת חתימת Apple Developer).
+- **iPhone / iPad (`.ipa` או Xcode)**: Apple אינה מאפשרת לפתוח קובץ `.ipa` לא חתום ישירות מהדפדפן או מאפליקציית הקבצים ב-iPhone. כדי להריץ על iPhone, חברו את המכשיר ל-Mac עם Xcode והריצו `npm run open:ios` (ובחרו Team תחת Signing & Capabilities), או הורידו את `Grammeron-v1.0.2-ios-unsigned.ipa` מ-[GitHub Releases](https://github.com/Yoram-Jacobs/Grammeron/releases/latest) וחתמו/התקינו דרך [AltStore](https://altstore.io/) או [Sideloadly](https://sideloadly.io/) (או דרך TestFlight כאשר מוגדרים מפתחות Apple Developer).
 
 ### אימות סכומי ביקורת
 
@@ -147,7 +147,7 @@ Download the package for your distribution from [GitHub Releases](https://github
 ### Install on Android and iPhone / iPad
 
 - **Android (`.apk`)**: Download `Grammeron-v1.0.2-android.apk` (or the latest release APK) directly from [GitHub Releases](https://github.com/Yoram-Jacobs/Grammeron/releases/latest) on your phone and open it to install (allow **Install unknown apps** if prompted).
-- **iPhone / iPad (`.ipa`)**: Download `Grammeron-v1.0.2-ios-unsigned.ipa` (or the signed build) from [GitHub Releases](https://github.com/Yoram-Jacobs/Grammeron/releases/latest) and install it with [AltStore](https://altstore.io/) or [Sideloadly](https://sideloadly.io/) (or via TestFlight when Apple Developer signing secrets are configured).
+- **iPhone / iPad (`.ipa` or Xcode)**: iOS blocks opening an unsigned `.ipa` directly from Safari or the Files app. To run Grammeron on an iPhone, connect the phone to a Mac with Xcode and run `npm run open:ios` (selecting your Apple ID team under **Signing & Capabilities**), or download `Grammeron-v1.0.2-ios-unsigned.ipa` from [GitHub Releases](https://github.com/Yoram-Jacobs/Grammeron/releases/latest) and sign/install it with [AltStore](https://altstore.io/) or [Sideloadly](https://sideloadly.io/) (or via TestFlight once Apple Developer signing secrets are configured).
 
 ### Verify checksums
 
