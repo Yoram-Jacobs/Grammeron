@@ -20,6 +20,7 @@ let cachedWhisperPipeline: WhisperPipeline | null = null;
 let cachedWhisperPromise: Promise<WhisperPipeline> | null = null;
 
 const ISO_TO_WHISPER_LANGUAGE: Record<string, string> = {
+  am: 'amharic',
   ar: 'arabic',
   cs: 'czech',
   da: 'danish',

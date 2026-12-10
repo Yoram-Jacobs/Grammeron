@@ -133,6 +133,8 @@ describe('multilingual TTS (OS + cloud neural fallback)', () => {
 
     try {
       expect(resolveTtsLanguage('auto', 'שלום עולם')).toBe('he-IL');
+      expect(resolveTtsLanguage('auto', 'ሰላም ዓለም')).toBe('am-ET');
+      expect(resolveTtsLanguage('am', 'hello')).toBe('am-ET');
 
       await speakText({
         text: 'שלום עולם',
@@ -177,6 +179,15 @@ describe('multilingual TTS (OS + cloud neural fallback)', () => {
     const highlighted = applySpokenHighlight(baseSegments, { start: 6, end: 11 });
     expect(highlighted.find((s) => s.isSpoken)?.text).toBe('werld');
     expect(highlighted.map((s) => s.text).join('')).toBe('Hello werld');
+
+    const amharic = 'ሰላም፡ዓለም። እንዴት ነህ?';
+    const amharicWords = tokenizeSpokenWords(amharic);
+    expect(amharicWords.map((w) => amharic.slice(w.start, w.end))).toEqual([
+      'ሰላም',
+      'ዓለም',
+      'እንዴት',
+      'ነህ',
+    ]);
   });
 
   it('applies clamped reading speed, startOffset resume, and live cloud playbackRate updates', async () => {

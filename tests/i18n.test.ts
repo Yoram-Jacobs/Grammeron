@@ -37,8 +37,8 @@ describe('i18n connection test localization', () => {
       ),
     ).toBe(`${th.connSuccess} (210 ${th.msUnit})`);
   });
-  it('provides non-empty connection test messages, clear label, and ms units for all 17 UI languages', () => {
-    expect(UI_LANGUAGE_OPTIONS).toHaveLength(17);
+  it('provides non-empty connection test messages, clear label, and ms units for all 18 UI languages', () => {
+    expect(UI_LANGUAGE_OPTIONS).toHaveLength(18);
     for (const option of UI_LANGUAGE_OPTIONS) {
       const t = getUiStrings(option.code);
       expect(t.clear.trim().length).toBeGreaterThan(0);
@@ -127,6 +127,21 @@ describe('i18n connection test localization', () => {
     expect(resolveTextPresentation('ar', 'مرحبا')).toEqual({ dir: 'rtl', lang: 'ar' });
     expect(resolveTextPresentation('en-US', 'Hello world')).toEqual({ dir: 'ltr', lang: 'en-US' });
     expect(resolveTextPresentation('auto', 'Hello world')).toEqual({ dir: 'ltr', lang: undefined });
+  });
+
+  it('includes Amharic across UI languages, check languages, translate languages, and LTR presentation', () => {
+    expect(UI_LANGUAGE_OPTIONS.some((o) => o.code === 'am' && o.nativeLabel === 'አማርኛ')).toBe(
+      true,
+    );
+    expect(DEFAULT_CHECK_LANGUAGES.some((l) => l.code === 'am-ET')).toBe(true);
+    expect(TRANSLATE_LANGUAGES.some((l) => l.code === 'am')).toBe(true);
+
+    const am = getUiStrings('am');
+    expect(am.settingsTitle).toContain('Grammeron');
+    expect(am.guideTitle.length).toBeGreaterThan(0);
+    expect(am.speechSpeed).toBe('የንባብ ፍጥነት');
+    expect(resolveTextPresentation('am-ET', 'ሰላም ዓለም')).toEqual({ dir: 'ltr', lang: 'am-ET' });
+    expect(resolveTextPresentation('auto', 'ሰላም ዓለም')).toEqual({ dir: 'ltr', lang: 'am' });
   });
 
   it('provides localized speechSpeed labels across all UI languages', () => {

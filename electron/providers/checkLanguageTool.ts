@@ -424,12 +424,13 @@ export async function fetchLanguageToolLanguages(
     if (!res.ok) return [];
     const data = (await res.json()) as Array<{ name?: unknown; longCode?: unknown; code?: unknown }>;
     if (!Array.isArray(data)) return [];
-    const seen = new Set<string>(['auto', 'en-US', 'he-IL', 'th-TH']);
+    const seen = new Set<string>(['auto', 'en-US', 'he-IL', 'th-TH', 'am-ET']);
     const options: LanguageOption[] = [
       { code: 'auto', name: 'Auto-detect' },
       { code: 'en-US', name: 'English (US)' },
       { code: 'he-IL', name: 'Hebrew (עברית)' },
       { code: 'th-TH', name: 'Thai (ภาษาไทย)' },
+      { code: 'am-ET', name: 'Amharic (አማርኛ)' },
     ];
     for (const item of data) {
       const code = typeof item.longCode === 'string' ? item.longCode : typeof item.code === 'string' ? item.code : '';

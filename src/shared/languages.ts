@@ -23,6 +23,7 @@ export const DEFAULT_CHECK_LANGUAGES: LanguageOption[] = [
   { code: 'sv', name: 'Swedish' },
   { code: 'he-IL', name: 'Hebrew (עברית)' },
   { code: 'th-TH', name: 'Thai (ภาษาไทย)' },
+  { code: 'am-ET', name: 'Amharic (አማርኛ)' },
 ];
 
 export const LOCAL_CHECK_SUPPORTED_CODES = new Set([
@@ -56,6 +57,7 @@ export const TRANSLATE_LANGUAGES: LanguageOption[] = [
   { code: 'sv', name: 'Swedish' },
   { code: 'da', name: 'Danish' },
   { code: 'th', name: 'Thai (ภาษาไทย)' },
+  { code: 'am', name: 'Amharic (አማርኛ)' },
 ];
 
 export function isRtlLanguage(code: string): boolean {
@@ -65,8 +67,8 @@ export function isRtlLanguage(code: string): boolean {
 
 /**
  * Resolves HTML `dir` and BCP-47 `lang` attributes from selected language code
- * and sample text so browsers choose native Hebrew/Arabic fonts instead of
- * falling back to incompatible Latin serif fonts.
+ * and sample text so browsers choose native Hebrew, Arabic, or Amharic/Ethiopic
+ * fonts instead of falling back to incompatible Latin serif fonts.
  */
 export function resolveTextPresentation(
   code: string,
@@ -76,12 +78,16 @@ export function resolveTextPresentation(
   const lower = trimmed.toLowerCase();
   const hasHebrew = /[\u0590-\u05FF]/.test(text);
   const hasArabic = /[\u0600-\u06FF]/.test(text);
+  const hasEthiopic = /[\u1200-\u137F]/.test(text);
 
   if (lower === 'he' || lower.startsWith('he-')) {
     return { dir: 'rtl', lang: trimmed };
   }
   if (lower === 'ar' || lower.startsWith('ar-')) {
     return { dir: 'rtl', lang: trimmed };
+  }
+  if (lower === 'am' || lower.startsWith('am-')) {
+    return { dir: 'ltr', lang: trimmed };
   }
   if (hasHebrew && !hasArabic) {
     return { dir: 'rtl', lang: 'he' };
@@ -91,6 +97,9 @@ export function resolveTextPresentation(
   }
   if (hasHebrew || hasArabic) {
     return { dir: 'rtl', lang: hasHebrew ? 'he' : 'ar' };
+  }
+  if (hasEthiopic) {
+    return { dir: 'ltr', lang: 'am' };
   }
   return {
     dir: isRtlLanguage(trimmed) ? 'rtl' : 'ltr',
