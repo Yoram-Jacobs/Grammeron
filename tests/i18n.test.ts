@@ -37,8 +37,8 @@ describe('i18n connection test localization', () => {
       ),
     ).toBe(`${th.connSuccess} (210 ${th.msUnit})`);
   });
-  it('provides non-empty connection test messages, clear label, and ms units for all 23 UI languages', () => {
-    expect(UI_LANGUAGE_OPTIONS).toHaveLength(23);
+  it('provides non-empty connection test messages, clear label, and ms units for all 24 UI languages', () => {
+    expect(UI_LANGUAGE_OPTIONS).toHaveLength(24);
     for (const option of UI_LANGUAGE_OPTIONS) {
       const t = getUiStrings(option.code);
       expect(t.clear.trim().length).toBeGreaterThan(0);
@@ -211,6 +211,20 @@ describe('i18n connection test localization', () => {
     expect(resolveTextPresentation('fil-PH', 'Kumusta mundo')).toEqual({
       dir: 'ltr',
       lang: 'fil-PH',
+    });
+  });
+
+  it('includes Vietnamese across UI languages, check languages, translate languages, and LTR presentation', () => {
+    expect(
+      UI_LANGUAGE_OPTIONS.some((o) => o.code === 'vi' && o.nativeLabel === 'Tiếng Việt'),
+    ).toBe(true);
+    expect(DEFAULT_CHECK_LANGUAGES.some((l) => l.code === 'vi-VN')).toBe(true);
+    expect(TRANSLATE_LANGUAGES.some((l) => l.code === 'vi')).toBe(true);
+
+    expect(getUiStrings('vi').speechSpeed).toBe('Tốc độ đọc');
+    expect(resolveTextPresentation('vi-VN', 'Xin chào Việt Nam')).toEqual({
+      dir: 'ltr',
+      lang: 'vi-VN',
     });
   });
 

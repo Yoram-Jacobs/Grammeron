@@ -30,6 +30,7 @@ export const DEFAULT_CHECK_LANGUAGES: LanguageOption[] = [
   { code: 'si-LK', name: 'Sinhala (සිංහල)' },
   { code: 'ta-IN', name: 'Tamil (தமிழ்)' },
   { code: 'fil-PH', name: 'Filipino (Tagalog)' },
+  { code: 'vi-VN', name: 'Vietnamese (Tiếng Việt)' },
 ];
 
 export const LOCAL_CHECK_SUPPORTED_CODES = new Set([
@@ -68,6 +69,7 @@ export const TRANSLATE_LANGUAGES: LanguageOption[] = [
   { code: 'si', name: 'Sinhala (සිංහල)' },
   { code: 'ta', name: 'Tamil (தமிழ்)' },
   { code: 'fil', name: 'Filipino' },
+  { code: 'vi', name: 'Vietnamese (Tiếng Việt)' },
 ];
 
 export function isRtlLanguage(code: string): boolean {
@@ -110,6 +112,9 @@ export function resolveTextPresentation(
     return { dir: 'ltr', lang: trimmed };
   }
   if (lower === 'ta' || lower.startsWith('ta-')) {
+    return { dir: 'ltr', lang: trimmed };
+  }
+  if (lower === 'vi' || lower.startsWith('vi-')) {
     return { dir: 'ltr', lang: trimmed };
   }
   if (hasHebrew && !hasArabic) {

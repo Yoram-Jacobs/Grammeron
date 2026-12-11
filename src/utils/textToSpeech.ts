@@ -31,6 +31,7 @@ const SHORT_TO_BCP47: Record<string, string> = {
   ta: 'ta-IN',
   fil: 'fil-PH',
   tl: 'fil-PH',
+  vi: 'vi-VN',
 };
 
 export const TTS_SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const;
@@ -89,6 +90,9 @@ export function resolveTtsLanguage(code: string, text = ''): string {
   if (/[\uAC00-\uD7AF]/.test(text)) return 'ko-KR';
   if (/[\u4E00-\u9FFF]/.test(text)) return 'zh-CN';
   if (/[\u0400-\u04FF]/.test(text)) return 'ru-RU';
+  if (/[\u0102\u0103\u0110\u0111\u0128\u0129\u0168\u0169\u01A0\u01A1\u01AF\u01B0\u1EA0-\u1EF9]/.test(text)) {
+    return 'vi-VN';
+  }
 
   if (typeof navigator !== 'undefined' && navigator.language) {
     return navigator.language;
