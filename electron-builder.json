@@ -48,18 +48,6 @@
   "portable": {
     "artifactName": "${productName}-${version}-${arch}-Portable.${ext}"
   },
-  "mac": {
-    "icon": "build/icon.png",
-    "category": "public.app-category.productivity",
-    "artifactName": "${productName}-${version}-${arch}-mac.${ext}",
-    "target": [
-      "dmg",
-      "zip"
-    ]
-  },
-  "dmg": {
-    "artifactName": "${productName}-${version}-${arch}.${ext}"
-  },
   "linux": {
     "icon": "build/icon.png",
     "category": "Office",

@@ -12,10 +12,6 @@ const config: CapacitorConfig = {
   android: {
     allowMixedContent: false,
   },
-  ios: {
-    contentInset: 'never',
-    scrollEnabled: true,
-  },
 };
 
 export default config;

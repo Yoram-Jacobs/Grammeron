@@ -19,7 +19,6 @@ on:
         options:
           - all
           - linux
-          - ios
           - android
           - desktop
 
@@ -95,55 +94,6 @@ jobs:
           $uploadFiles = Get-ChildItem -Path win-upload -File | ForEach-Object { $_.FullName }
           gh release upload "$env:TAG" @uploadFiles --repo "${{ github.repository }}" --clobber
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-  build-macos:
-    needs: prepare-release
-    if: github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'desktop'
-    runs-on: macos-latest
-    timeout-minutes: 30
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Setup Node.js 22
-        uses: actions/setup-node@v7
-        with:
-          node-version: '22'
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Typecheck & test
-        run: |
-          npm run typecheck
-          npm test -- --run
-
-      - name: Build & package macOS DMG and ZIP (arm64 + x64)
-        run: |
-          npm run build
-          npx --yes electron-builder@26 --mac dmg zip --arm64 --x64 --publish never
-
-      - name: Upload macOS installers to GitHub Release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.prepare-release.outputs.tag }}
-        run: |
-          mkdir -p mac-upload
-          shopt -s nullglob
-          files=(release/*.dmg release/*.zip)
-          if [ ${#files[@]} -eq 0 ]; then
-            echo "ERROR: No macOS .dmg or .zip installers found in release/." >&2
-            exit 1
-          fi
-          cp "${files[@]}" mac-upload/
-          (
-            cd mac-upload
-            shasum -a 256 * | awk '{ print tolower($1) "  " $2 }' > SHA256SUMS-mac.txt
-            cat SHA256SUMS-mac.txt
-          )
-          gh release upload "$TAG" mac-upload/* --repo "${{ github.repository }}" --clobber
 
   build-linux:
     needs: prepare-release
@@ -224,6 +174,18 @@ jobs:
           npm test -- --run
           npm run sync:android
 
+      - name: Restore consistent Android debug keystore if configured
+        shell: bash
+        env:
+          ANDROID_DEBUG_KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$ANDROID_DEBUG_KEYSTORE_B64" ]; then
+            KEYSTORE_PATH="${{ runner.temp }}/grammeron-debug.keystore"
+            printf '%s' "$ANDROID_DEBUG_KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > "$KEYSTORE_PATH"
+            keytool -list -v -keystore "$KEYSTORE_PATH" -storepass android | grep -E "Alias|SHA256"
+            echo "GRAMMERON_DEBUG_KEYSTORE=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          fi
+
       - name: Build Android APK
         run: |
           cd android
@@ -244,133 +206,3 @@ jobs:
             cat SHA256SUMS-android.txt
           )
           gh release upload "$TAG" android-upload/* --repo "${{ github.repository }}" --clobber
-
-  build-ios:
-    needs: prepare-release
-    if: github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'ios'
-    runs-on: macos-latest
-    timeout-minutes: 30
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Setup Node.js 22
-        uses: actions/setup-node@v7
-        with:
-          node-version: '22'
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Typecheck, test, and sync iOS assets
-        run: |
-          npm run typecheck
-          npm test -- --run
-          npm run sync:ios
-
-      - name: Resolve Xcode Swift packages
-        run: xcodebuild -resolvePackageDependencies -project ios/App/App.xcodeproj -scheme App
-
-      - name: Build & package iOS IPA (signed if Apple secrets exist, otherwise unsigned)
-        env:
-          TAG: ${{ needs.prepare-release.outputs.tag }}
-          CERT_B64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
-          CERT_PASS: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          PROFILE_B64: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
-          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          EXPORT_METHOD: ${{ vars.APPLE_EXPORT_METHOD || 'release-testing' }}
-        run: |
-          mkdir -p ios-upload build/ios
-          if [ -n "$CERT_B64" ] && [ -n "$CERT_PASS" ] && [ -n "$PROFILE_B64" ] && [ -n "$TEAM_ID" ]; then
-            KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
-            KEYCHAIN_PASS="$(openssl rand -hex 16)"
-            security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
-            security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
-            security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
-            echo "$CERT_B64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
-            security import "$RUNNER_TEMP/cert.p12" -P "$CERT_PASS" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
-            security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
-            security list-keychain -d user -s "$KEYCHAIN_PATH" login.keychain-db
-
-            mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
-            PROFILE_PATH="$RUNNER_TEMP/app.mobileprovision"
-            echo "$PROFILE_B64" | base64 --decode > "$PROFILE_PATH"
-            PROFILE_UUID=$(/usr/libexec/PlistBuddy -c 'Print :UUID' /dev/stdin <<< "$(security cms -D -i "$PROFILE_PATH")")
-            PROFILE_NAME=$(/usr/libexec/PlistBuddy -c 'Print :Name' /dev/stdin <<< "$(security cms -D -i "$PROFILE_PATH")")
-            cp "$PROFILE_PATH" "$HOME/Library/MobileDevice/Provisioning Profiles/${PROFILE_UUID}.mobileprovision"
-
-            xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
-              -destination 'generic/platform=iOS' \
-              -archivePath build/ios/Grammeron.xcarchive \
-              DEVELOPMENT_TEAM="$TEAM_ID" \
-              CODE_SIGN_STYLE=Manual \
-              PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
-              clean archive
-
-            printf '%s\n' \
-              '<?xml version="1.0" encoding="UTF-8"?>' \
-              '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
-              '<plist version="1.0">' \
-              '<dict>' \
-              '  <key>method</key>' \
-              "  <string>${EXPORT_METHOD}</string>" \
-              '  <key>signingStyle</key>' \
-              '  <string>manual</string>' \
-              '  <key>teamID</key>' \
-              "  <string>${TEAM_ID}</string>" \
-              '  <key>provisioningProfiles</key>' \
-              '  <dict>' \
-              '    <key>app.grammeron.mobile</key>' \
-              "    <string>${PROFILE_NAME}</string>" \
-              '  </dict>' \
-              '</dict>' \
-              '</plist>' > build/ios/ExportOptions.plist
-
-            xcodebuild -exportArchive \
-              -archivePath build/ios/Grammeron.xcarchive \
-              -exportPath build/ios/export \
-              -exportOptionsPlist build/ios/ExportOptions.plist
-
-            IPA_SRC="$(find build/ios/export -maxdepth 2 -name '*.ipa' -print -quit)"
-            cp "$IPA_SRC" "ios-upload/Grammeron-${TAG}-ios-signed.ipa"
-          else
-            echo "No Apple Developer signing secrets found; building unsigned sideloadable .ipa."
-            xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
-              -sdk iphoneos -destination 'generic/platform=iOS' \
-              -derivedDataPath build/ios/derived \
-              CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO \
-              build
-            APP_BUNDLE="$(find build/ios/derived/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' -print -quit)"
-            if [ -z "$APP_BUNDLE" ]; then
-              echo "ERROR: Built .app bundle not found in Release-iphoneos." >&2
-              exit 1
-            fi
-            mkdir -p build/ios/ipa-stage/Payload
-            cp -R "$APP_BUNDLE" build/ios/ipa-stage/Payload/
-            (
-              cd build/ios/ipa-stage
-              zip -qry "$GITHUB_WORKSPACE/ios-upload/Grammeron-${TAG}-ios-unsigned.ipa" Payload
-            )
-          fi
-
-      - name: Cleanup temporary keychain
-        if: always()
-        run: |
-          rm -f "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/app.mobileprovision"
-          if [ -f "$RUNNER_TEMP/app-signing.keychain-db" ]; then
-            security delete-keychain "$RUNNER_TEMP/app-signing.keychain-db" || true
-          fi
-
-      - name: Upload iOS IPA to GitHub Release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.prepare-release.outputs.tag }}
-        run: |
-          (
-            cd ios-upload
-            shasum -a 256 * | awk '{ print tolower($1) "  " $2 }' > SHA256SUMS-ios.txt
-            cat SHA256SUMS-ios.txt
-          )
-          gh release upload "$TAG" ios-upload/* --repo "${{ github.repository }}" --clobber

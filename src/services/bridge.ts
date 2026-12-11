@@ -1,4 +1,3 @@
-import { Capacitor } from '@capacitor/core';
 import {
   sanitizeSettings,
   validateCheckTextRequest,
@@ -161,11 +160,11 @@ export function createGrammeronBridge(): GrammeronBridge {
     },
 
     async ensureOllamaRunning() {
-      const platformLabel = Capacitor.getPlatform() === 'ios' ? 'iPhone/iPad' : 'mobile';
       return {
         ok: false,
         status: { installed: false, running: false, models: [] },
-        message: `Automatic local Ollama startup is only supported on desktop. On ${platformLabel}, point Ollama URL to a reachable network host.`,
+        message:
+          'Automatic local Ollama startup is only supported on desktop. On mobile, point Ollama URL to a reachable network host.',
       };
     },
 
@@ -195,14 +194,13 @@ export function createGrammeronBridge(): GrammeronBridge {
       if (cloudRes) {
         return cloudRes;
       }
-      const platformLabel = Capacitor.getPlatform() === 'ios' ? 'iPhone/iPad' : 'Android';
       return {
         ok: false,
         providerLabel: 'Mobile Dictation',
         error: {
           code: 'not_configured',
           message:
-            `On ${platformLabel}, configure Gemini, Groq, or OpenAI with an API key for in-app voice dictation (or use the microphone key on your phone keyboard).`,
+            'On Android, configure Gemini, Groq, or OpenAI with an API key for in-app voice dictation (or use the microphone key on your phone keyboard).',
         },
       };
     },

@@ -1929,7 +1929,7 @@ textarea:focus-visible {
     touch-action: pan-y;
   }
 
-  /* Prevent iOS WKWebView/Safari auto-zoom when focusing inputs or selects */
+  /* Prevent mobile browser auto-zoom when focusing inputs or selects */
   .select-control,
   .text-input,
   .tts-control-group .tts-rate-select.tts-rate-compact {
