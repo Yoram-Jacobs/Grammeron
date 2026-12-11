@@ -25,6 +25,8 @@ export const DEFAULT_CHECK_LANGUAGES: LanguageOption[] = [
   { code: 'th-TH', name: 'Thai (ภาษาไทย)' },
   { code: 'am-ET', name: 'Amharic (አማርኛ)' },
   { code: 'ne-NP', name: 'Nepali (नेपाली)' },
+  { code: 'ko-KR', name: 'Korean (한국어)' },
+  { code: 'ar', name: 'Arabic (العربية)' },
 ];
 
 export const LOCAL_CHECK_SUPPORTED_CODES = new Set([
@@ -52,8 +54,8 @@ export const TRANSLATE_LANGUAGES: LanguageOption[] = [
   { code: 'uk', name: 'Ukrainian' },
   { code: 'ja', name: 'Japanese' },
   { code: 'zh-CN', name: 'Chinese (Simplified)' },
-  { code: 'ko', name: 'Korean' },
-  { code: 'ar', name: 'Arabic' },
+  { code: 'ko', name: 'Korean (한국어)' },
+  { code: 'ar', name: 'Arabic (العربية)' },
   { code: 'he', name: 'Hebrew (עברית)' },
   { code: 'sv', name: 'Swedish' },
   { code: 'da', name: 'Danish' },
@@ -82,6 +84,7 @@ export function resolveTextPresentation(
   const hasArabic = /[\u0600-\u06FF]/.test(text);
   const hasEthiopic = /[\u1200-\u137F]/.test(text);
   const hasDevanagari = /[\u0900-\u097F]/.test(text);
+  const hasHangul = /[\uAC00-\uD7AF\u1100-\u11FF\u3130-\u318F]/.test(text);
 
   if (lower === 'he' || lower.startsWith('he-')) {
     return { dir: 'rtl', lang: trimmed };
@@ -109,6 +112,9 @@ export function resolveTextPresentation(
   }
   if (hasDevanagari && (!trimmed || lower === 'auto')) {
     return { dir: 'ltr', lang: 'ne' };
+  }
+  if (hasHangul) {
+    return { dir: 'ltr', lang: 'ko' };
   }
   return {
     dir: isRtlLanguage(trimmed) ? 'rtl' : 'ltr',

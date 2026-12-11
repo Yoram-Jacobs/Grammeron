@@ -37,8 +37,8 @@ describe('i18n connection test localization', () => {
       ),
     ).toBe(`${th.connSuccess} (210 ${th.msUnit})`);
   });
-  it('provides non-empty connection test messages, clear label, and ms units for all 19 UI languages', () => {
-    expect(UI_LANGUAGE_OPTIONS).toHaveLength(19);
+  it('provides non-empty connection test messages, clear label, and ms units for all 20 UI languages', () => {
+    expect(UI_LANGUAGE_OPTIONS).toHaveLength(20);
     for (const option of UI_LANGUAGE_OPTIONS) {
       const t = getUiStrings(option.code);
       expect(t.clear.trim().length).toBeGreaterThan(0);
@@ -160,6 +160,24 @@ describe('i18n connection test localization', () => {
       lang: 'ne-NP',
     });
     expect(resolveTextPresentation('auto', 'नमस्ते नेपाल')).toEqual({ dir: 'ltr', lang: 'ne' });
+  });
+
+  it('keeps UI_LANGUAGE_OPTIONS in parity with TRANSLATE_LANGUAGES and supports Korean', () => {
+    const uiCodes = new Set(UI_LANGUAGE_OPTIONS.map((o) => o.code));
+    const translateNonAuto = TRANSLATE_LANGUAGES.filter((l) => l.code !== 'auto').map((l) =>
+      l.code.split('-')[0].toLowerCase(),
+    );
+    for (const code of translateNonAuto) {
+      expect(uiCodes.has(code as (typeof UI_LANGUAGE_OPTIONS)[number]['code'])).toBe(true);
+    }
+
+    expect(UI_LANGUAGE_OPTIONS.some((o) => o.code === 'ko' && o.nativeLabel === '한국어')).toBe(
+      true,
+    );
+    expect(DEFAULT_CHECK_LANGUAGES.some((l) => l.code === 'ko-KR')).toBe(true);
+    expect(DEFAULT_CHECK_LANGUAGES.some((l) => l.code === 'ar')).toBe(true);
+    expect(getUiStrings('ko').speechSpeed).toBe('읽기 속도');
+    expect(resolveTextPresentation('auto', '안녕하세요')).toEqual({ dir: 'ltr', lang: 'ko' });
   });
 
   it('provides localized speechSpeed labels across all UI languages', () => {

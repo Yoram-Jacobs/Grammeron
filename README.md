@@ -1,6 +1,6 @@
 # היי חבריי,
 
-פיתחתי אפליקציה שתעזור לכולנו להתגבר על מכשולי שפה. האפליקציה תומכת ב-19 שפות, כך שמאוד קל לעבוד איתה בכל מצב אפשרי. בגלל שרובנו לא שולטים בשפות זרות, האפליקציה הזאת יכולה לעזור לנו לשפר את הכתיבה. מאוד נוח לעבוד איתה כדי לכתוב פרומפטים למודלים של AI, למשל.
+פיתחתי אפליקציה שתעזור לכולנו להתגבר על מכשולי שפה. האפליקציה תומכת ב-20 שפות, כך שמאוד קל לעבוד איתה בכל מצב אפשרי. בגלל שרובנו לא שולטים בשפות זרות, האפליקציה הזאת יכולה לעזור לנו לשפר את הכתיבה. מאוד נוח לעבוד איתה כדי לכתוב פרומפטים למודלים של AI, למשל.
 
 איך להתחיל?
 בהגדרות, יש לבחור את ספק המוח, כלומר מודל ה-AI שמבקר ובודק את הטקסט. רצוי לבחור ב-Gemini, Claude או OpenAI (במחשב ובטלפון). כל ספק כזה דורש מפתח API, וב-Gemini או Groq אפשר להתחיל עם רובד חינמי בלי למסור פרטי אשראי (אנחנו אוהבים חינם...). כשבוחרים ספק יופיע קישור לדף שבו יוצרים את המפתח. לוחצים על "Create API Key", מעתיקים ומדביקים אותו למקום המיועד בהגדרות של הבודק ושל המתרגם ולוחצים שמור. מי שהפרטיות חשובה לו או שעובד ללא אינטרנט יכול להפעיל במחשב השולחני מודל AI מקומי על שרת של Ollama: ברגע שתבחרו באפשרות זו, האפליקציה תוריד את השרת של Ollama, תתקין את המודל שבחרתם, ותוכלו להתחיל לעבוד. בהצלחה!
@@ -11,7 +11,7 @@
 
 עוזר כתיבה, בדיקת דקדוק ותרגום למחשב ולנייד (Windows, macOS, Linux, Android ו-iOS) עם עריכות מאושרות בידי המשתמש, הכתבה קולית והקראה בקול. מפתחות ה-API נשמרים מוצפנים במחזיק המפתחות של מערכת ההפעלה (`safeStorage`), ובמצב לא מקוון האפליקציה חוסמת כל תעבורה חיצונית.
 
-- תומכת ב-19 שפות בממשק, בבדיקת הכתיבה ובתרגום (`אנגלית`, `עברית`, `ערבית`, `אמהרית`, `נפאלית`, `ספרדית`, `צרפתית`, `גרמנית`, `פורטוגלית`, `איטלקית`, `הולנדית`, `פולנית`, `רוסית`, `אוקראינית`, `יפנית`, `סינית`, `דנית`, `שוודית`, `תאילנדית`), עם יישור אוטומטי מימין לשמאל עבור עברית וערבית.
+- תומכת ב-20 שפות בממשק, בבדיקת הכתיבה ובתרגום (`אנגלית`, `עברית`, `ערבית`, `אמהרית`, `נפאלית`, `קוריאנית`, `ספרדית`, `צרפתית`, `גרמנית`, `פורטוגלית`, `איטלקית`, `הולנדית`, `פולנית`, `רוסית`, `אוקראינית`, `יפנית`, `סינית`, `דנית`, `שוודית`, `תאילנדית`), עם יישור אוטומטי מימין לשמאל עבור עברית וערבית.
 - עובדת גם ללא חיבור לרשת באמצעות בודק מקומי, הכתבת Whisper מקומית במחשב ומודלים של Ollama, או אונליין עם Google Gemini, Groq, OpenRouter, Claude, OpenAI, LanguageTool, DeepL ו-MyMemory.
 - כוללת הכתבה קולית מהמיקרופון והקראה בקול (`0.5×` עד `2×`) בעורך ובמתרגם, עם סימון וקו תחתון חי מתחת לכל מילה בזמן שהיא נאמרת.
 
@@ -96,7 +96,7 @@ npm run start
 
 Grammeron is a writing assistant, grammar checker, and translator for Windows, macOS, Linux, Android, and iOS. It applies edits only when you confirm them, encrypts API keys in your OS keychain (`safeStorage`), and includes an Offline-Only Mode that blocks every external network request.
 
-- Supports 19 languages across the interface, grammar checks, and translation (`English`, `Hebrew`, `Arabic`, `Amharic`, `Nepali`, `Spanish`, `French`, `German`, `Portuguese`, `Italian`, `Dutch`, `Polish`, `Russian`, `Ukrainian`, `Japanese`, `Chinese`, `Danish`, `Swedish`, `Thai`), switching automatically to right-to-left layout for Hebrew and Arabic.
+- Supports 20 languages across the interface, grammar checks, and translation (`English`, `Hebrew`, `Arabic`, `Amharic`, `Nepali`, `Korean`, `Spanish`, `French`, `German`, `Portuguese`, `Italian`, `Dutch`, `Polish`, `Russian`, `Ukrainian`, `Japanese`, `Chinese`, `Danish`, `Swedish`, `Thai`), switching automatically to right-to-left layout for Hebrew and Arabic.
 - Runs offline with a built-in checker, local Whisper dictation, and desktop Ollama models, or online with Google Gemini, Groq, OpenRouter, Anthropic Claude, OpenAI, LanguageTool, DeepL, and MyMemory.
 - Supports voice dictation and Read Aloud (`0.5×` to `2×` speed) in both the editor and the translator, with live word highlighting and underlining.
 
