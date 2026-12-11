@@ -37,8 +37,8 @@ describe('i18n connection test localization', () => {
       ),
     ).toBe(`${th.connSuccess} (210 ${th.msUnit})`);
   });
-  it('provides non-empty connection test messages, clear label, and ms units for all 18 UI languages', () => {
-    expect(UI_LANGUAGE_OPTIONS).toHaveLength(18);
+  it('provides non-empty connection test messages, clear label, and ms units for all 19 UI languages', () => {
+    expect(UI_LANGUAGE_OPTIONS).toHaveLength(19);
     for (const option of UI_LANGUAGE_OPTIONS) {
       const t = getUiStrings(option.code);
       expect(t.clear.trim().length).toBeGreaterThan(0);
@@ -142,6 +142,24 @@ describe('i18n connection test localization', () => {
     expect(am.speechSpeed).toBe('የንባብ ፍጥነት');
     expect(resolveTextPresentation('am-ET', 'ሰላም ዓለም')).toEqual({ dir: 'ltr', lang: 'am-ET' });
     expect(resolveTextPresentation('auto', 'ሰላም ዓለም')).toEqual({ dir: 'ltr', lang: 'am' });
+  });
+
+  it('includes Nepali across UI languages, check languages, translate languages, and LTR presentation', () => {
+    expect(UI_LANGUAGE_OPTIONS.some((o) => o.code === 'ne' && o.nativeLabel === 'नेपाली')).toBe(
+      true,
+    );
+    expect(DEFAULT_CHECK_LANGUAGES.some((l) => l.code === 'ne-NP')).toBe(true);
+    expect(TRANSLATE_LANGUAGES.some((l) => l.code === 'ne')).toBe(true);
+
+    const ne = getUiStrings('ne');
+    expect(ne.settingsTitle).toContain('Grammeron');
+    expect(ne.guideTitle.length).toBeGreaterThan(0);
+    expect(ne.speechSpeed).toBe('पढ्ने गति');
+    expect(resolveTextPresentation('ne-NP', 'नमस्ते नेपाल')).toEqual({
+      dir: 'ltr',
+      lang: 'ne-NP',
+    });
+    expect(resolveTextPresentation('auto', 'नमस्ते नेपाल')).toEqual({ dir: 'ltr', lang: 'ne' });
   });
 
   it('provides localized speechSpeed labels across all UI languages', () => {

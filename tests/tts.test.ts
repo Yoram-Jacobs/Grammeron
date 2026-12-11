@@ -135,6 +135,8 @@ describe('multilingual TTS (OS + cloud neural fallback)', () => {
       expect(resolveTtsLanguage('auto', 'שלום עולם')).toBe('he-IL');
       expect(resolveTtsLanguage('auto', 'ሰላም ዓለም')).toBe('am-ET');
       expect(resolveTtsLanguage('am', 'hello')).toBe('am-ET');
+      expect(resolveTtsLanguage('auto', 'नमस्ते नेपाल')).toBe('ne-NP');
+      expect(resolveTtsLanguage('ne', 'hello')).toBe('ne-NP');
 
       await speakText({
         text: 'שלום עולם',
@@ -187,6 +189,15 @@ describe('multilingual TTS (OS + cloud neural fallback)', () => {
       'ዓለም',
       'እንዴት',
       'ነህ',
+    ]);
+
+    const nepali = 'नमस्ते नेपाल। कस्तो छ?';
+    const nepaliWords = tokenizeSpokenWords(nepali);
+    expect(nepaliWords.map((w) => nepali.slice(w.start, w.end))).toEqual([
+      'नमस्ते',
+      'नेपाल',
+      'कस्तो',
+      'छ',
     ]);
   });
 

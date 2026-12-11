@@ -44,6 +44,7 @@ describe('stt & capability routing', () => {
     expect(mapLanguageToWhisperName('ar-SA')).toBe('arabic');
     expect(mapLanguageToWhisperName('zh-TW')).toBe('chinese');
     expect(mapLanguageToWhisperName('am-ET')).toBe('amharic');
+    expect(mapLanguageToWhisperName('ne-NP')).toBe('nepali');
 
     let capturedOptions: Record<string, unknown> | undefined;
     const res = await dispatchTranscribeAudio(

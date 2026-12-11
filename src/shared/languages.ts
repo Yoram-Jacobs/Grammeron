@@ -24,6 +24,7 @@ export const DEFAULT_CHECK_LANGUAGES: LanguageOption[] = [
   { code: 'he-IL', name: 'Hebrew (עברית)' },
   { code: 'th-TH', name: 'Thai (ภาษาไทย)' },
   { code: 'am-ET', name: 'Amharic (አማርኛ)' },
+  { code: 'ne-NP', name: 'Nepali (नेपाली)' },
 ];
 
 export const LOCAL_CHECK_SUPPORTED_CODES = new Set([
@@ -58,6 +59,7 @@ export const TRANSLATE_LANGUAGES: LanguageOption[] = [
   { code: 'da', name: 'Danish' },
   { code: 'th', name: 'Thai (ภาษาไทย)' },
   { code: 'am', name: 'Amharic (አማርኛ)' },
+  { code: 'ne', name: 'Nepali (नेपाली)' },
 ];
 
 export function isRtlLanguage(code: string): boolean {
@@ -67,8 +69,8 @@ export function isRtlLanguage(code: string): boolean {
 
 /**
  * Resolves HTML `dir` and BCP-47 `lang` attributes from selected language code
- * and sample text so browsers choose native Hebrew, Arabic, or Amharic/Ethiopic
- * fonts instead of falling back to incompatible Latin serif fonts.
+ * and sample text so browsers choose native Hebrew, Arabic, Amharic/Ethiopic,
+ * or Nepali/Devanagari fonts instead of falling back to incompatible Latin serif fonts.
  */
 export function resolveTextPresentation(
   code: string,
@@ -79,6 +81,7 @@ export function resolveTextPresentation(
   const hasHebrew = /[\u0590-\u05FF]/.test(text);
   const hasArabic = /[\u0600-\u06FF]/.test(text);
   const hasEthiopic = /[\u1200-\u137F]/.test(text);
+  const hasDevanagari = /[\u0900-\u097F]/.test(text);
 
   if (lower === 'he' || lower.startsWith('he-')) {
     return { dir: 'rtl', lang: trimmed };
@@ -87,6 +90,9 @@ export function resolveTextPresentation(
     return { dir: 'rtl', lang: trimmed };
   }
   if (lower === 'am' || lower.startsWith('am-')) {
+    return { dir: 'ltr', lang: trimmed };
+  }
+  if (lower === 'ne' || lower.startsWith('ne-')) {
     return { dir: 'ltr', lang: trimmed };
   }
   if (hasHebrew && !hasArabic) {
@@ -100,6 +106,9 @@ export function resolveTextPresentation(
   }
   if (hasEthiopic) {
     return { dir: 'ltr', lang: 'am' };
+  }
+  if (hasDevanagari && (!trimmed || lower === 'auto')) {
+    return { dir: 'ltr', lang: 'ne' };
   }
   return {
     dir: isRtlLanguage(trimmed) ? 'rtl' : 'ltr',

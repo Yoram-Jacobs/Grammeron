@@ -25,6 +25,7 @@ const SHORT_TO_BCP47: Record<string, string> = {
   da: 'da-DK',
   th: 'th-TH',
   am: 'am-ET',
+  ne: 'ne-NP',
 };
 
 export const TTS_SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const;
@@ -75,6 +76,7 @@ export function resolveTtsLanguage(code: string, text = ''): string {
   if (/[\u0590-\u05FF]/.test(text)) return 'he-IL';
   if (/[\u0600-\u06FF]/.test(text)) return 'ar-SA';
   if (/[\u1200-\u137F]/.test(text)) return 'am-ET';
+  if (/[\u0900-\u097F]/.test(text)) return 'ne-NP';
   if (/[\u0E00-\u0E7F]/.test(text)) return 'th-TH';
   if (/[\u3040-\u30FF]/.test(text)) return 'ja-JP';
   if (/[\uAC00-\uD7AF]/.test(text)) return 'ko-KR';
@@ -107,14 +109,14 @@ export function tokenizeSpokenWords(text: string, baseOffset = 0): SpokenWordTok
     }
 
     const innerSlice = text.slice(localStart, localEnd);
-    const trailingEdge = innerSlice.match(/[.,!?;:…"'”’)\]}>»።፣፤፥፦፧፨]+$/);
+    const trailingEdge = innerSlice.match(/[.,!?;:…"'”’)\]}>»።፣፤፥፦፧፨।॥]+$/);
     const trailingLen = trailingEdge?.[0].length ?? 0;
     if (trailingLen > 0 && trailingLen < innerSlice.length) {
       localEnd -= trailingLen;
     }
 
     let pauseWeight = 0;
-    if (/[.!?。\n።፧]/.test(raw)) pauseWeight = 4.5;
+    if (/[.!?。\n።፧।॥]/.test(raw)) pauseWeight = 4.5;
     else if (/[,;:،؛፣፤፥]/.test(raw)) pauseWeight = 2;
 
     const coreLen = Math.max(1, localEnd - localStart);
@@ -205,7 +207,7 @@ export function splitTextForSpeechWithOffsets(
     let splitOffset = -1;
 
     // Prefer splitting cleanly after sentence-ending punctuation or newline.
-    const sentenceBreakRe = /[.!?。\n](?=\s|$)/g;
+    const sentenceBreakRe = /[.!?。\n።፧।॥](?=\s|$)/g;
     let m: RegExpExecArray | null;
     while ((m = sentenceBreakRe.exec(windowSlice)) !== null) {
       splitOffset = m.index + 1;

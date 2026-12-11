@@ -40,6 +40,7 @@ const ISO_TO_WHISPER_LANGUAGE: Record<string, string> = {
   ja: 'japanese',
   ko: 'korean',
   nb: 'norwegian',
+  ne: 'nepali',
   nl: 'dutch',
   nn: 'norwegian',
   no: 'norwegian',

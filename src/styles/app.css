@@ -46,6 +46,7 @@
   --font-rtl-he: 'Inter', 'Segoe UI', 'SF Pro Text', 'Arial Hebrew', 'Noto Sans Hebrew', 'Roboto', Arial, sans-serif;
   --font-rtl-ar: 'Inter', 'Segoe UI', 'SF Pro Text', 'Noto Sans Arabic', 'Tahoma', 'Roboto', Arial, sans-serif;
   --font-am: 'Inter', 'Nyala', 'Ebrima', 'Kefa', 'Noto Sans Ethiopic', 'Abyssinica SIL', 'Segoe UI', Roboto, Arial, sans-serif;
+  --font-ne: 'Inter', 'Nirmala UI', 'Kohinoor Devanagari', 'Noto Sans Devanagari', 'Mangal', 'Segoe UI', Roboto, Arial, sans-serif;
   --font-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
 }
 
@@ -80,6 +81,17 @@
     .translate-textarea
   ):is([lang='am'], [lang^='am-']) {
   font-family: var(--font-am);
+}
+
+:is(
+    .editor-backdrop,
+    .editor-textarea,
+    .context-preview-body,
+    .issue-context-snippet,
+    .translate-backdrop,
+    .translate-textarea
+  ):is([lang='ne'], [lang^='ne-']) {
+  font-family: var(--font-ne);
 }
 
 *,
