@@ -38,11 +38,6 @@ async function synthesizeWithGeminiModel(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 30_000);
 
-  const langHint =
-    req.language && req.language.toLowerCase() !== 'auto'
-      ? ` in ${req.language}`
-      : '';
-
   try {
     const res = await fetchFn(
       `${GEMINI_API_BASE}/${encodeURIComponent(model)}:generateContent`,
@@ -57,7 +52,7 @@ async function synthesizeWithGeminiModel(
             {
               parts: [
                 {
-                  text: `Read the following text aloud naturally${langHint} without adding any commentary:\n\n${req.text}`,
+                  text: req.text,
                 },
               ],
             },

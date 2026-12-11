@@ -65,9 +65,9 @@ describe('multilingual TTS (OS + cloud neural fallback)', () => {
     const [url, init] = (fetchMock as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
     expect(String(url)).toContain('gemini-3.8-flash-tts:generateContent');
     expect((init as RequestInit).headers).toMatchObject({ 'x-goog-api-key': 'test-gemini-key' });
-    expect(JSON.parse(String((init as RequestInit).body)).generationConfig.responseModalities).toEqual([
-      'AUDIO',
-    ]);
+    const parsedBody = JSON.parse(String((init as RequestInit).body));
+    expect(parsedBody.generationConfig.responseModalities).toEqual(['AUDIO']);
+    expect(parsedBody.contents[0].parts[0].text).toBe('שלום עולם');
 
     const offlineRes = await dispatchCloudSynthesizeSpeech(
       { text: 'שלום', language: 'he-IL' },
