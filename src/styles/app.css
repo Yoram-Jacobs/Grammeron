@@ -48,6 +48,8 @@
   --font-am: 'Inter', 'Nyala', 'Ebrima', 'Kefa', 'Noto Sans Ethiopic', 'Abyssinica SIL', 'Segoe UI', Roboto, Arial, sans-serif;
   --font-ne: 'Inter', 'Nirmala UI', 'Kohinoor Devanagari', 'Noto Sans Devanagari', 'Mangal', 'Segoe UI', Roboto, Arial, sans-serif;
   --font-ko: 'Inter', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Segoe UI', Roboto, Arial, sans-serif;
+  --font-si: 'Inter', 'Iskoola Pota', 'Sinhala MN', 'Noto Sans Sinhala', 'Nirmala UI', 'Segoe UI', Roboto, Arial, sans-serif;
+  --font-ta: 'Inter', 'Latha', 'Nirmala UI', 'Tamil MN', 'Noto Sans Tamil', 'Segoe UI', Roboto, Arial, sans-serif;
   --font-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
 }
 
@@ -104,6 +106,28 @@
     .translate-textarea
   ):is([lang='ko'], [lang^='ko-']) {
   font-family: var(--font-ko);
+}
+
+:is(
+    .editor-backdrop,
+    .editor-textarea,
+    .context-preview-body,
+    .issue-context-snippet,
+    .translate-backdrop,
+    .translate-textarea
+  ):is([lang='si'], [lang^='si-']) {
+  font-family: var(--font-si);
+}
+
+:is(
+    .editor-backdrop,
+    .editor-textarea,
+    .context-preview-body,
+    .issue-context-snippet,
+    .translate-backdrop,
+    .translate-textarea
+  ):is([lang='ta'], [lang^='ta-']) {
+  font-family: var(--font-ta);
 }
 
 *,

@@ -37,8 +37,8 @@ describe('i18n connection test localization', () => {
       ),
     ).toBe(`${th.connSuccess} (210 ${th.msUnit})`);
   });
-  it('provides non-empty connection test messages, clear label, and ms units for all 20 UI languages', () => {
-    expect(UI_LANGUAGE_OPTIONS).toHaveLength(20);
+  it('provides non-empty connection test messages, clear label, and ms units for all 22 UI languages', () => {
+    expect(UI_LANGUAGE_OPTIONS).toHaveLength(22);
     for (const option of UI_LANGUAGE_OPTIONS) {
       const t = getUiStrings(option.code);
       expect(t.clear.trim().length).toBeGreaterThan(0);
@@ -178,6 +178,26 @@ describe('i18n connection test localization', () => {
     expect(DEFAULT_CHECK_LANGUAGES.some((l) => l.code === 'ar')).toBe(true);
     expect(getUiStrings('ko').speechSpeed).toBe('읽기 속도');
     expect(resolveTextPresentation('auto', '안녕하세요')).toEqual({ dir: 'ltr', lang: 'ko' });
+  });
+
+  it('includes Sinhala and Tamil across UI languages, check languages, translate languages, and LTR presentation', () => {
+    expect(UI_LANGUAGE_OPTIONS.some((o) => o.code === 'si' && o.nativeLabel === 'සිංහල')).toBe(
+      true,
+    );
+    expect(UI_LANGUAGE_OPTIONS.some((o) => o.code === 'ta' && o.nativeLabel === 'தமிழ்')).toBe(
+      true,
+    );
+    expect(DEFAULT_CHECK_LANGUAGES.some((l) => l.code === 'si-LK')).toBe(true);
+    expect(DEFAULT_CHECK_LANGUAGES.some((l) => l.code === 'ta-IN')).toBe(true);
+    expect(TRANSLATE_LANGUAGES.some((l) => l.code === 'si')).toBe(true);
+    expect(TRANSLATE_LANGUAGES.some((l) => l.code === 'ta')).toBe(true);
+
+    expect(getUiStrings('si').speechSpeed).toBe('කියවීමේ වේගය');
+    expect(getUiStrings('ta').speechSpeed).toBe('வாசிப்பு வேகம்');
+    expect(resolveTextPresentation('si-LK', 'ආයුබෝවන්')).toEqual({ dir: 'ltr', lang: 'si-LK' });
+    expect(resolveTextPresentation('auto', 'ආයුබෝවන්')).toEqual({ dir: 'ltr', lang: 'si' });
+    expect(resolveTextPresentation('ta-IN', 'வணக்கம்')).toEqual({ dir: 'ltr', lang: 'ta-IN' });
+    expect(resolveTextPresentation('auto', 'வணக்கம்')).toEqual({ dir: 'ltr', lang: 'ta' });
   });
 
   it('provides localized speechSpeed labels across all UI languages', () => {

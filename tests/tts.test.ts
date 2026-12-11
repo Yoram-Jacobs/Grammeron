@@ -137,6 +137,10 @@ describe('multilingual TTS (OS + cloud neural fallback)', () => {
       expect(resolveTtsLanguage('am', 'hello')).toBe('am-ET');
       expect(resolveTtsLanguage('auto', 'नमस्ते नेपाल')).toBe('ne-NP');
       expect(resolveTtsLanguage('ne', 'hello')).toBe('ne-NP');
+      expect(resolveTtsLanguage('auto', 'ආයුබෝවන් ශ්‍රී ලංකා')).toBe('si-LK');
+      expect(resolveTtsLanguage('si', 'hello')).toBe('si-LK');
+      expect(resolveTtsLanguage('auto', 'வணக்கம் தமிழ்')).toBe('ta-IN');
+      expect(resolveTtsLanguage('ta', 'hello')).toBe('ta-IN');
 
       await speakText({
         text: 'שלום עולם',
@@ -198,6 +202,19 @@ describe('multilingual TTS (OS + cloud neural fallback)', () => {
       'नेपाल',
       'कस्तो',
       'छ',
+    ]);
+
+    const sinhala = 'ආයුබෝවන්, ශ්‍රී ලංකා!';
+    expect(tokenizeSpokenWords(sinhala).map((w) => sinhala.slice(w.start, w.end))).toEqual([
+      'ආයුබෝවන්',
+      'ශ්‍රී',
+      'ලංකා',
+    ]);
+
+    const tamil = 'வணக்கம், நலமா?';
+    expect(tokenizeSpokenWords(tamil).map((w) => tamil.slice(w.start, w.end))).toEqual([
+      'வணக்கம்',
+      'நலமா',
     ]);
   });
 

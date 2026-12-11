@@ -27,6 +27,8 @@ export const DEFAULT_CHECK_LANGUAGES: LanguageOption[] = [
   { code: 'ne-NP', name: 'Nepali (नेपाली)' },
   { code: 'ko-KR', name: 'Korean (한국어)' },
   { code: 'ar', name: 'Arabic (العربية)' },
+  { code: 'si-LK', name: 'Sinhala (සිංහල)' },
+  { code: 'ta-IN', name: 'Tamil (தமிழ்)' },
 ];
 
 export const LOCAL_CHECK_SUPPORTED_CODES = new Set([
@@ -62,6 +64,8 @@ export const TRANSLATE_LANGUAGES: LanguageOption[] = [
   { code: 'th', name: 'Thai (ภาษาไทย)' },
   { code: 'am', name: 'Amharic (አማርኛ)' },
   { code: 'ne', name: 'Nepali (नेपाली)' },
+  { code: 'si', name: 'Sinhala (සිංහල)' },
+  { code: 'ta', name: 'Tamil (தமிழ்)' },
 ];
 
 export function isRtlLanguage(code: string): boolean {
@@ -85,6 +89,8 @@ export function resolveTextPresentation(
   const hasEthiopic = /[\u1200-\u137F]/.test(text);
   const hasDevanagari = /[\u0900-\u097F]/.test(text);
   const hasHangul = /[\uAC00-\uD7AF\u1100-\u11FF\u3130-\u318F]/.test(text);
+  const hasSinhala = /[\u0D80-\u0DFF]/.test(text);
+  const hasTamil = /[\u0B80-\u0BFF]/.test(text);
 
   if (lower === 'he' || lower.startsWith('he-')) {
     return { dir: 'rtl', lang: trimmed };
@@ -96,6 +102,12 @@ export function resolveTextPresentation(
     return { dir: 'ltr', lang: trimmed };
   }
   if (lower === 'ne' || lower.startsWith('ne-')) {
+    return { dir: 'ltr', lang: trimmed };
+  }
+  if (lower === 'si' || lower.startsWith('si-')) {
+    return { dir: 'ltr', lang: trimmed };
+  }
+  if (lower === 'ta' || lower.startsWith('ta-')) {
     return { dir: 'ltr', lang: trimmed };
   }
   if (hasHebrew && !hasArabic) {
@@ -115,6 +127,12 @@ export function resolveTextPresentation(
   }
   if (hasHangul) {
     return { dir: 'ltr', lang: 'ko' };
+  }
+  if (hasSinhala) {
+    return { dir: 'ltr', lang: 'si' };
+  }
+  if (hasTamil) {
+    return { dir: 'ltr', lang: 'ta' };
   }
   return {
     dir: isRtlLanguage(trimmed) ? 'rtl' : 'ltr',
