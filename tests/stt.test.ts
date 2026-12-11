@@ -120,6 +120,22 @@ describe('stt & capability routing', () => {
     expect(wav.byteLength).toBe(44 + 6);
     expect(String.fromCharCode(...wav.slice(0, 4))).toBe('RIFF');
     expect(String.fromCharCode(...wav.slice(8, 12))).toBe('WAVE');
+
+    // Quiet speech (0.02 amplitude) with a single 0.45 transient click spike must still boost clearly
+    const quietWithSpike = new Float32Array(24_000);
+    for (let i = 4_000; i < 20_000; i += 1) {
+      quietWithSpike[i] = Math.sin(i * 0.15) * 0.02;
+    }
+    quietWithSpike[6_000] = 0.45;
+    const boosted = preprocessSpeechPcm16k(quietWithSpike);
+    expect(boosted.isSilent).toBe(false);
+    // Mid-phrase speech sample around i=10_000 (index ~9_200 after padding) must be boosted well above 0.10
+    let bodyMax = 0;
+    for (let i = 4_500; i < boosted.samples.length - 4_000; i += 1) {
+      bodyMax = Math.max(bodyMax, Math.abs(boosted.samples[i]));
+    }
+    expect(bodyMax).toBeGreaterThan(0.15);
+    expect(Math.max(...Array.from(boosted.samples, Math.abs))).toBeLessThanOrEqual(0.96);
   });
 
   it('strips non-speech artifacts and sends strict verbatim settings to Gemini and Whisper APIs', async () => {

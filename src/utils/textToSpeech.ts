@@ -3,6 +3,7 @@ import { TextToSpeech } from '@capacitor-community/text-to-speech';
 import { resolveTextPresentation } from '../shared/languages';
 import type { TextRange } from '../shared/textEngine';
 import type { SynthesizeSpeechResponse } from '../shared/types';
+import { normalizeSpeechBuffer } from './audioDynamics';
 
 const SHORT_TO_BCP47: Record<string, string> = {
   en: 'en-US',
@@ -485,6 +486,24 @@ async function playCloudAudio(
       return true;
     }
 
+    const channelCount =
+      typeof audioBuffer.numberOfChannels === 'number' && audioBuffer.numberOfChannels > 0
+        ? audioBuffer.numberOfChannels
+        : 1;
+    const frameSize = Math.max(256, Math.round((audioBuffer.sampleRate || 24_000) * 0.05));
+    for (let ch = 0; ch < channelCount; ch += 1) {
+      const channelData = audioBuffer.getChannelData(ch);
+      if (channelData && channelData.length > 0) {
+        normalizeSpeechBuffer(channelData, {
+          targetRms: 0.28,
+          maxGain: 4,
+          knee: 0.72,
+          ceiling: 0.95,
+          frameSize,
+        });
+      }
+    }
+
     const source = ctx.createBufferSource();
     source.buffer = audioBuffer;
     const initialRate = clampTtsRate(rate);
@@ -838,6 +857,7 @@ export async function speakText(options: SpeakTextOptions): Promise<void> {
     const utterance = new SpeechSynthesisUtterance(chunk.text);
     utterance.lang = bcp47;
     utterance.rate = rate;
+    utterance.volume = 1;
     if (voice) {
       utterance.voice = voice;
     }

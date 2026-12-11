@@ -311,4 +311,89 @@ describe('multilingual TTS (OS + cloud neural fallback)', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('normalizes and loudness-boosts quiet cloud TTS audio without clipping and sets full OS volume', async () => {
+    const speakMock = vi.fn();
+    const cancelMock = vi.fn();
+    const startMock = vi.fn();
+    let capturedPcm: Float32Array | null = null;
+
+    // Encode 1600 samples (~67ms @ 24kHz) of quiet 0.05-peak PCM audio
+    const sampleCount = 1600;
+    const rawBytes = new Uint8Array(sampleCount * 2);
+    const view = new DataView(rawBytes.buffer);
+    for (let i = 0; i < sampleCount; i += 1) {
+      view.setInt16(i * 2, Math.round(Math.sin(i * 0.2) * 1600), true);
+    }
+    let bin = '';
+    for (let i = 0; i < rawBytes.length; i += 1) bin += String.fromCharCode(rawBytes[i]);
+    const quietBase64 = btoa(bin);
+
+    const cloudMock = vi.fn(async () => ({
+      ok: true,
+      providerLabel: 'Google Gemini TTS',
+      audioBase64: quietBase64,
+      mimeType: 'audio/L16;codec=pcm;rate=24000',
+      sampleRate: 24000,
+    }));
+
+    class MockUtterance {
+      text: string;
+      lang = '';
+      rate = 1;
+      volume = 1;
+      voice: SpeechSynthesisVoice | null = null;
+      constructor(text: string) {
+        this.text = text;
+      }
+    }
+
+    class MockAudioContext {
+      state = 'running';
+      currentTime = 0;
+      destination = {};
+      createBuffer(_channels: number, length: number, _rate: number) {
+        capturedPcm = new Float32Array(length);
+        return { duration: 1, numberOfChannels: 1, sampleRate: 24000, getChannelData: () => capturedPcm! };
+      }
+      createBufferSource() {
+        return {
+          buffer: null,
+          playbackRate: { value: 1 },
+          connect: vi.fn(),
+          start: startMock,
+          stop: vi.fn(),
+          disconnect: vi.fn(),
+          onended: null as (() => void) | null,
+        };
+      }
+      close = vi.fn(async () => undefined);
+    }
+
+    vi.stubGlobal('SpeechSynthesisUtterance', MockUtterance);
+    vi.stubGlobal('AudioContext', MockAudioContext);
+    Object.defineProperty(window, 'speechSynthesis', {
+      configurable: true,
+      value: {
+        speak: speakMock,
+        cancel: cancelMock,
+        getVoices: () => [{ lang: 'en-US', name: 'English US', localService: true }],
+      },
+    });
+
+    try {
+      await speakText({ text: 'Hello loud check', language: 'en-US' });
+      const utt = speakMock.mock.calls[0][0] as MockUtterance;
+      expect(utt.volume).toBe(1);
+
+      await speakText({ text: 'שלום בקול רם', language: 'he', synthesizeCloud: cloudMock });
+      expect(startMock).toHaveBeenCalledTimes(1);
+      expect(capturedPcm).not.toBeNull();
+      const boostedPeak = Math.max(...Array.from(capturedPcm!, Math.abs));
+      expect(boostedPeak).toBeGreaterThan(0.14);
+      expect(boostedPeak).toBeLessThanOrEqual(0.95);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

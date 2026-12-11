@@ -1,4 +1,5 @@
 import type { RequiredAudioFormat } from '../shared/providerRegistry';
+import { normalizeSpeechBuffer } from './audioDynamics';
 
 export interface RecordedAudioPayload {
   audioBase64: string;
@@ -64,9 +65,10 @@ export function resampleTo16kMono(
 }
 
 /**
- * Removes DC offset, detects dead-silent / noise-only clips, trims excess
- * leading/trailing silence (keeping 200ms onset/offset padding), and gently
- * boosts very quiet microphone recordings so STT models don't hallucinate words.
+ * Removes DC offset & low-frequency rumble (~80 Hz HPF), detects dead-silent
+ * clips, trims excess leading/trailing silence (keeping 200ms onset/offset
+ * padding), and boosts quiet microphone speech via active-RMS targeting and
+ * soft-knee peak limiting so STT models hear consonants clearly.
  */
 export function preprocessSpeechPcm16k(samples: Float32Array): {
   samples: Float32Array;
@@ -82,46 +84,52 @@ export function preprocessSpeechPcm16k(samples: Float32Array): {
   }
   mean /= samples.length;
 
-  const centered = new Float32Array(samples.length);
+  const filtered = new Float32Array(samples.length);
+  const hpAlpha = 0.968; // ~82 Hz 1st-order HPF @ 16 kHz strips desk hum/rumble
+  let prevIn = 0;
+  let prevOut = 0;
   let peak = 0;
   for (let i = 0; i < samples.length; i += 1) {
-    const v = samples[i] - mean;
-    centered[i] = v;
-    const abs = Math.abs(v);
+    const centered = samples[i] - mean;
+    const hp = i === 0 ? centered : hpAlpha * (prevOut + centered - prevIn);
+    prevIn = centered;
+    prevOut = hp;
+    filtered[i] = hp;
+    const abs = Math.abs(hp);
     if (abs > peak) peak = abs;
   }
 
   // Evaluate max 100ms window RMS so long pauses around a short phrase still count as speech.
-  const winLen = Math.min(centered.length, 1600);
+  const winLen = Math.min(filtered.length, 1600);
   let maxWindowRms = 0;
   if (winLen > 0) {
     let winSq = 0;
     for (let i = 0; i < winLen; i += 1) {
-      winSq += centered[i] * centered[i];
+      winSq += filtered[i] * filtered[i];
     }
     maxWindowRms = Math.sqrt(winSq / winLen);
-    for (let i = winLen; i < centered.length; i += 1) {
-      const entering = centered[i];
-      const leaving = centered[i - winLen];
+    for (let i = winLen; i < filtered.length; i += 1) {
+      const entering = filtered[i];
+      const leaving = filtered[i - winLen];
       winSq += entering * entering - leaving * leaving;
       const rms = Math.sqrt(Math.max(0, winSq) / winLen);
       if (rms > maxWindowRms) maxWindowRms = rms;
     }
   }
 
-  // Gate dead/muted microphone streams (>=100ms) while letting short synthetic buffers pass.
-  if (centered.length >= 1600 && peak < 0.008 && maxWindowRms < 0.0025) {
+  // Gate dead/muted microphone streams (>=100ms) while letting genuinely quiet voices pass.
+  if (filtered.length >= 1600 && peak < 0.005 && maxWindowRms < 0.0018) {
     return { samples: new Float32Array(0), isSilent: true };
   }
   if (peak < 1e-5) {
     return { samples: new Float32Array(0), isSilent: true };
   }
 
-  const trimThreshold = Math.max(0.005, peak * 0.03);
+  const trimThreshold = Math.max(0.003, maxWindowRms * 0.12);
   let firstSpeech = -1;
   let lastSpeech = -1;
-  for (let i = 0; i < centered.length; i += 1) {
-    if (Math.abs(centered[i]) >= trimThreshold) {
+  for (let i = 0; i < filtered.length; i += 1) {
+    if (Math.abs(filtered[i]) >= trimThreshold) {
       if (firstSpeech === -1) firstSpeech = i;
       lastSpeech = i;
     }
@@ -129,21 +137,16 @@ export function preprocessSpeechPcm16k(samples: Float32Array): {
 
   const padSamples = 3200; // 200ms padding @ 16kHz preserves initial/final consonants
   const start = firstSpeech === -1 ? 0 : Math.max(0, firstSpeech - padSamples);
-  const end = lastSpeech === -1 ? centered.length : Math.min(centered.length, lastSpeech + padSamples + 1);
-  const trimmed = centered.slice(start, end);
+  const end = lastSpeech === -1 ? filtered.length : Math.min(filtered.length, lastSpeech + padSamples + 1);
+  const trimmed = filtered.slice(start, end);
 
-  let trimmedPeak = 0;
-  for (let i = 0; i < trimmed.length; i += 1) {
-    const abs = Math.abs(trimmed[i]);
-    if (abs > trimmedPeak) trimmedPeak = abs;
-  }
-
-  if (trimmedPeak > 0.008 && trimmedPeak < 0.3) {
-    const gain = Math.min(4, 0.55 / trimmedPeak);
-    for (let i = 0; i < trimmed.length; i += 1) {
-      trimmed[i] = Math.max(-0.98, Math.min(0.98, trimmed[i] * gain));
-    }
-  }
+  normalizeSpeechBuffer(trimmed, {
+    targetRms: 0.26,
+    maxGain: 12,
+    knee: 0.72,
+    ceiling: 0.96,
+    frameSize: 800,
+  });
 
   return { samples: trimmed, isSilent: false };
 }
