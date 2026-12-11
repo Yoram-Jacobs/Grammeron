@@ -141,6 +141,8 @@ describe('multilingual TTS (OS + cloud neural fallback)', () => {
       expect(resolveTtsLanguage('si', 'hello')).toBe('si-LK');
       expect(resolveTtsLanguage('auto', 'வணக்கம் தமிழ்')).toBe('ta-IN');
       expect(resolveTtsLanguage('ta', 'hello')).toBe('ta-IN');
+      expect(resolveTtsLanguage('fil', 'Kumusta')).toBe('fil-PH');
+      expect(resolveTtsLanguage('tl', 'Kumusta')).toBe('fil-PH');
 
       await speakText({
         text: 'שלום עולם',

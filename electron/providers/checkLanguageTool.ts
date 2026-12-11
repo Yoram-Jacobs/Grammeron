@@ -101,6 +101,8 @@ const GENERIC_LT_LANG_MAP: Record<string, string> = {
   uk: 'uk-UA',
   ja: 'ja-JP',
   zh: 'zh-CN',
+  fil: 'tl-PH',
+  'fil-ph': 'tl-PH',
 };
 
 export function normalizeLanguageToolCode(language: string): string {
@@ -435,6 +437,7 @@ export async function fetchLanguageToolLanguages(
       'ar',
       'si-LK',
       'ta-IN',
+      'fil-PH',
     ]);
     const options: LanguageOption[] = [
       { code: 'auto', name: 'Auto-detect' },
@@ -447,6 +450,7 @@ export async function fetchLanguageToolLanguages(
       { code: 'ar', name: 'Arabic (العربية)' },
       { code: 'si-LK', name: 'Sinhala (සිංහල)' },
       { code: 'ta-IN', name: 'Tamil (தமிழ்)' },
+      { code: 'fil-PH', name: 'Filipino (Tagalog)' },
     ];
     for (const item of data) {
       const code = typeof item.longCode === 'string' ? item.longCode : typeof item.code === 'string' ? item.code : '';

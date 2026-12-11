@@ -29,6 +29,8 @@ const SHORT_TO_BCP47: Record<string, string> = {
   ne: 'ne-NP',
   si: 'si-LK',
   ta: 'ta-IN',
+  fil: 'fil-PH',
+  tl: 'fil-PH',
 };
 
 export const TTS_SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const;

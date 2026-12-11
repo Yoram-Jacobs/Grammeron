@@ -37,8 +37,8 @@ describe('i18n connection test localization', () => {
       ),
     ).toBe(`${th.connSuccess} (210 ${th.msUnit})`);
   });
-  it('provides non-empty connection test messages, clear label, and ms units for all 22 UI languages', () => {
-    expect(UI_LANGUAGE_OPTIONS).toHaveLength(22);
+  it('provides non-empty connection test messages, clear label, and ms units for all 23 UI languages', () => {
+    expect(UI_LANGUAGE_OPTIONS).toHaveLength(23);
     for (const option of UI_LANGUAGE_OPTIONS) {
       const t = getUiStrings(option.code);
       expect(t.clear.trim().length).toBeGreaterThan(0);
@@ -198,6 +198,20 @@ describe('i18n connection test localization', () => {
     expect(resolveTextPresentation('auto', 'ආයුබෝවන්')).toEqual({ dir: 'ltr', lang: 'si' });
     expect(resolveTextPresentation('ta-IN', 'வணக்கம்')).toEqual({ dir: 'ltr', lang: 'ta-IN' });
     expect(resolveTextPresentation('auto', 'வணக்கம்')).toEqual({ dir: 'ltr', lang: 'ta' });
+  });
+
+  it('includes Filipino across UI languages, check languages, translate languages, and LTR presentation', () => {
+    expect(UI_LANGUAGE_OPTIONS.some((o) => o.code === 'fil' && o.nativeLabel === 'Filipino')).toBe(
+      true,
+    );
+    expect(DEFAULT_CHECK_LANGUAGES.some((l) => l.code === 'fil-PH')).toBe(true);
+    expect(TRANSLATE_LANGUAGES.some((l) => l.code === 'fil')).toBe(true);
+
+    expect(getUiStrings('fil').speechSpeed).toBe('Bilis ng pagbabasa');
+    expect(resolveTextPresentation('fil-PH', 'Kumusta mundo')).toEqual({
+      dir: 'ltr',
+      lang: 'fil-PH',
+    });
   });
 
   it('provides localized speechSpeed labels across all UI languages', () => {
