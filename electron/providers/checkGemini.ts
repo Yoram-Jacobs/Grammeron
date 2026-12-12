@@ -47,21 +47,36 @@ export function createGeminiTransport(args: {
       }
 
       let payload: {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        candidates?: Array<{
+          content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+          finishReason?: string;
+        }>;
+        promptFeedback?: { blockReason?: string };
       };
       try {
-        payload = (await res.json()) as {
-          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-        };
+        payload = (await res.json()) as typeof payload;
       } catch {
         return { ok: false, kind: 'malformed', rawMessage: 'Gemini API returned invalid JSON.' };
       }
 
-      const content =
-        payload.candidates?.[0]?.content?.parts
-          ?.map((p) => p.text ?? '')
-          .join('')
-          .trim() ?? '';
+      const parts = payload.candidates?.[0]?.content?.parts ?? [];
+      const content = parts
+        .filter((p) => p.thought !== true && typeof p.text === 'string')
+        .map((p) => p.text ?? '')
+        .join('')
+        .trim();
+
+      if (!content) {
+        const blockReason = payload.promptFeedback?.blockReason;
+        const finishReason = payload.candidates?.[0]?.finishReason;
+        if (blockReason || (finishReason && finishReason !== 'STOP')) {
+          return {
+            ok: false,
+            kind: 'malformed',
+            rawMessage: `Gemini API did not return text (${blockReason ?? finishReason}).`,
+          };
+        }
+      }
 
       return { ok: true, text: content };
     } catch (error) {

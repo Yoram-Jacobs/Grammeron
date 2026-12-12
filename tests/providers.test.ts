@@ -665,4 +665,169 @@ describe('Translation adapters', () => {
       expect(parsedAi.issues[0].category).toBe('synonym');
     }
   });
+
+  it('ignores Gemini thought parts and surfaces safety blocks instead of corrupting output', async () => {
+    const fetchWithThought = vi.fn<typeof fetch>().mockResolvedValue(
+      mockJsonResponse({
+        candidates: [
+          {
+            content: {
+              parts: [
+                { thought: true, text: 'Internal thinking should be excluded.' },
+                { text: JSON.stringify({ issues: [] }) },
+              ],
+            },
+          },
+        ],
+      }),
+    );
+
+    const checkRes = await runGeminiCheck({
+      model: 'gemini-2.5-flash',
+      apiKey: 'AIzaTestKey123456',
+      text: 'Sample English text.',
+      language: 'en-US',
+      fetchFn: fetchWithThought,
+    });
+    expect(checkRes.ok).toBe(true);
+    expect(checkRes.issues).toHaveLength(0);
+
+    const blockedFetch = vi.fn<typeof fetch>().mockResolvedValue(
+      mockJsonResponse({
+        promptFeedback: { blockReason: 'SAFETY' },
+        candidates: [],
+      }),
+    );
+
+    const blockedRes = await dispatchTranslateText(
+      'היי נארין, עידכנתי את האפליקציה.',
+      'he',
+      'ne',
+      {
+        ...DEFAULT_SETTINGS,
+        translateProvider: 'gemini-translate',
+        geminiCheckApiKey: 'AIzaTestKey123456',
+      },
+      blockedFetch,
+    );
+    expect(blockedRes.ok).toBe(false);
+    expect(blockedRes.error?.message).toContain('SAFETY');
+  });
+
+  it('retries echoed Hebrew-to-Nepali translation and fails explicitly if source stays untranslated', async () => {
+    const sourceText = 'היי נארין, עדכנתי את האפליקציה שתכלול עוד שפות.';
+    const retrySuccessFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        mockJsonResponse({
+          candidates: [{ content: { parts: [{ text: sourceText }] } }],
+        }),
+      )
+      .mockResolvedValueOnce(
+        mockJsonResponse({
+          candidates: [
+            {
+              content: {
+                parts: [{ text: 'नमस्ते नारिन, मैले एपलाई थप भाषाहरू समेट्ने गरी अपडेट गरेको छु।' }],
+              },
+            },
+          ],
+        }),
+      );
+
+    const recoveredRes = await dispatchTranslateText(
+      sourceText,
+      'he',
+      'ne',
+      {
+        ...DEFAULT_SETTINGS,
+        translateProvider: 'gemini-translate',
+        geminiCheckApiKey: 'AIzaTestKey123456',
+      },
+      retrySuccessFetch,
+    );
+    expect(recoveredRes.ok).toBe(true);
+    expect(recoveredRes.translatedText).toContain('नमस्ते');
+    expect(retrySuccessFetch).toHaveBeenCalledTimes(2);
+
+    const echoForeverFetch = vi.fn<typeof fetch>().mockImplementation(async () =>
+      mockJsonResponse({
+        candidates: [{ content: { parts: [{ text: sourceText }] } }],
+      }),
+    );
+
+    const failedRes = await dispatchTranslateText(
+      sourceText,
+      'he',
+      'ne',
+      {
+        ...DEFAULT_SETTINGS,
+        translateProvider: 'gemini-translate',
+        geminiCheckApiKey: 'AIzaTestKey123456',
+      },
+      echoForeverFetch,
+    );
+    expect(failedRes.ok).toBe(false);
+    expect(failedRes.error?.code).toBe('malformed_response');
+    expect(failedRes.error?.message).toContain('untranslated text');
+    expect(echoForeverFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('preserves paragraph separators across multi-chunk translations', async () => {
+    const partOne = `${'Sentence one. '.repeat(320)}\n\n`;
+    const partTwo = 'Final closing sentence here.';
+    const longInput = `${partOne}${partTwo}`;
+    expect(splitTextIntoSemanticChunks(longInput, 4000).length).toBeGreaterThanOrEqual(2);
+
+    const chunkedFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        mockJsonResponse({
+          candidates: [{ content: { parts: [{ text: 'पहिलो भाग।' }] } }],
+        }),
+      )
+      .mockResolvedValueOnce(
+        mockJsonResponse({
+          candidates: [{ content: { parts: [{ text: 'अन्तिम वाक्य।' }] } }],
+        }),
+      );
+
+    const res = await dispatchTranslateText(
+      longInput,
+      'en',
+      'ne',
+      {
+        ...DEFAULT_SETTINGS,
+        translateProvider: 'gemini-translate',
+        geminiCheckApiKey: 'AIzaTestKey123456',
+      },
+      chunkedFetch,
+    );
+    expect(res.ok).toBe(true);
+    expect(res.translatedText).toContain('पहिलो भाग।');
+    expect(res.translatedText).toContain('अन्तिम वाक्य।');
+    expect(res.translatedText).not.toBe('पहिलो भाग।अन्तिम वाक्य।');
+  });
+
+  it('does not leak English local checker issues into Nepali auto-detect Gemini checks', async () => {
+    const nepaliWithBrand = 'नमस्ते ग्रामरन App अपडेट भयो';
+    const cleanGeminiFetch = vi.fn<typeof fetch>().mockResolvedValue(
+      mockJsonResponse({
+        candidates: [{ content: { parts: [{ text: JSON.stringify({ issues: [] }) }] } }],
+      }),
+    );
+
+    const res = await dispatchCheckText(
+      nepaliWithBrand,
+      'auto',
+      {
+        ...DEFAULT_SETTINGS,
+        checkProvider: 'gemini-check',
+        geminiCheckApiKey: 'AIzaTestKey123456',
+      },
+      cleanGeminiFetch,
+    );
+    expect(res.ok).toBe(true);
+    expect(res.issues).toHaveLength(0);
+  });
 });

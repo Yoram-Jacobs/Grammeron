@@ -2006,15 +2006,28 @@ textarea:focus-visible {
 
   .translate-lang-bar {
     width: 100%;
-    gap: 6px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: center;
   }
 
   .translate-lang-bar .inline-field {
-    flex: 1 1 125px;
+    width: 100%;
+    min-width: 0;
+    grid-column: 1 / 2;
+  }
+
+  .translate-lang-bar > button {
+    grid-column: 2 / 3;
+    grid-row: 1 / 3;
+    align-self: center;
   }
 
   .translate-lang-bar .select-control {
     width: 100%;
+    min-width: 0;
+    text-overflow: ellipsis;
   }
 
   .editor-surface {

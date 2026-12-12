@@ -283,10 +283,31 @@ export function runLocalBasicCheck(text: string, language: string): CheckTextRes
     });
   };
 
+  const normalizedLang = language.trim().toLowerCase();
   const isHebrew =
-    language === 'he' ||
-    language === 'he-IL' ||
-    (language === 'auto' && /[\u0590-\u05FF]/.test(text));
+    normalizedLang === 'he' ||
+    normalizedLang === 'he-il' ||
+    (normalizedLang === 'auto' && /[\u0590-\u05FF]/.test(text));
+  const isEnglishLang = normalizedLang === 'en' || normalizedLang.startsWith('en-');
+  const hasNonEnglishScriptOrLetters =
+    /[À-ÖØ-öø-ÿ\u0100-\u024F\u0400-\u04FF\u0590-\u05FF\u0600-\u06FF\u0900-\u097F\u0B80-\u0BFF\u0D80-\u0DFF\u0E00-\u0E7F\u1200-\u137F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/.test(
+      text,
+    );
+
+  if (!isHebrew && !isEnglishLang && !(normalizedLang === 'auto' && !hasNonEnglishScriptOrLetters)) {
+    return {
+      ok: true,
+      providerId: 'local-basic',
+      providerLabel: 'Built-in Local Basic Checker (Offline)',
+      isExternal: false,
+      detectedLanguage: {
+        code: language,
+        name: language,
+      },
+      issues: [],
+      warnings: [],
+    };
+  }
 
   if (isHebrew) {
     // Hebrew spelling typos

@@ -115,4 +115,18 @@ describe('runLocalBasicCheck', () => {
     expect(repeatedVery.ok).toBe(true);
     expect(repeatedVery.issues.filter((i) => i.category === 'synonym')).toHaveLength(1);
   });
+
+  it('skips English deterministic rules for Nepali and non-English scripts in auto-detect mode', () => {
+    const nepaliMixed = runLocalBasicCheck('नमस्ते नारिन app update लिंक भोलि हेर्नुहोस्', 'auto');
+    expect(nepaliMixed.ok).toBe(true);
+    expect(nepaliMixed.issues).toHaveLength(0);
+
+    const vietnameseText = runLocalBasicCheck('xin chào bạn ứng dụng đã cập nhật hôm nay', 'auto');
+    expect(vietnameseText.ok).toBe(true);
+    expect(vietnameseText.issues).toHaveLength(0);
+
+    const explicitNepali = runLocalBasicCheck('hello world missing period here', 'ne-NP');
+    expect(explicitNepali.ok).toBe(false);
+    expect(explicitNepali.error?.code).toBe('unsupported_language');
+  });
 });

@@ -93,7 +93,7 @@ describe('llmRunner', () => {
     });
 
     expect(res.ok).toBe(true);
-    expect(res.translatedText).toBe('Hola mundo.Segundo párrafo.');
+    expect(res.translatedText).toBe('Hola mundo.\n\nSegundo párrafo.');
 
     const emptyRes = await runLlmTranslate({
       providerId: 'openai-translate',
