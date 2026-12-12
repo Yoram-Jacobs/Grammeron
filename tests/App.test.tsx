@@ -408,7 +408,7 @@ describe('Grammeron App UI', () => {
       translateText: async (req) => ({
         ok: true,
         providerId: 'gemini-translate',
-        providerLabel: 'Google Gemini (gemini-2.5-flash)',
+        providerLabel: 'Google Gemini (gemini-3.8-flash)',
         isExternal: true,
         sourceLang: req.sourceLang,
         targetLang: req.targetLang,

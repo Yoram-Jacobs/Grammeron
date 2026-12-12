@@ -69,7 +69,7 @@ async function transcribeWithGemini(
   settings: AppSettings,
   fetchFn: typeof fetch,
 ): Promise<TranscribeAudioResponse> {
-  const model = settings.geminiCheckModel.trim() || 'gemini-2.5-flash';
+  const model = settings.geminiCheckModel.trim() || 'gemini-3.8-flash';
   const apiKey = settings.geminiCheckApiKey.trim();
   const providerLabel = `Google Gemini (${model})`;
 

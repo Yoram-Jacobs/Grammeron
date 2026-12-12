@@ -86,7 +86,7 @@ export function createGeminiTransport(args: {
 }
 
 export async function runGeminiCheck(options: GeminiCheckOptions): Promise<CheckTextResponse> {
-  const model = options.model.trim() || 'gemini-2.5-flash';
+  const model = options.model.trim() || 'gemini-3.8-flash';
   const apiKey = options.apiKey.trim();
   const providerLabel = `Google Gemini (${model})`;
 
@@ -116,7 +116,7 @@ export async function runGeminiCheck(options: GeminiCheckOptions): Promise<Check
     idPrefix: 'gemini',
     ruleId: 'GEMINI_CHECK',
     ruleDescription: 'Google Gemini contextual suggestion',
-    notFoundHint: 'Check the Gemini model ID in Settings (for example: gemini-2.5-flash).',
+    notFoundHint: 'Check the Gemini model ID in Settings (for example: gemini-3.8-flash).',
     signal: options.signal,
     transport: createGeminiTransport({
       model,
@@ -134,7 +134,7 @@ export async function testGeminiConnection(
 ): Promise<ConnectionTestResult> {
   const providerLabel = 'Google Gemini AI';
   const trimmedKey = apiKey.trim();
-  const trimmedModel = model.trim() || 'gemini-2.5-flash';
+  const trimmedModel = model.trim() || 'gemini-3.8-flash';
 
   if (!trimmedKey) {
     return {

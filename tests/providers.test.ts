@@ -288,7 +288,7 @@ describe('Translation adapters', () => {
 
   it('supports Google Gemini AI semantic proofreading including synonyms and connection test', async () => {
     const missingKey = await runGeminiCheck({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.8-flash',
       apiKey: '',
       text: 'Hello world.',
       language: 'en-US',
@@ -322,7 +322,7 @@ describe('Translation adapters', () => {
     );
 
     const res = await runGeminiCheck({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.8-flash',
       apiKey: 'AIza-test-key',
       text: 'Please fix the paragraph.',
       language: 'en-US',
@@ -335,8 +335,8 @@ describe('Translation adapters', () => {
     expect(res.issues[0].category).toBe('synonym');
     expect(res.issues[0].replacements).toEqual(['refine', 'adjust']);
 
-    const connFetch = vi.fn<typeof fetch>().mockResolvedValue(mockJsonResponse({ name: 'models/gemini-2.5-flash' }));
-    const conn = await testGeminiConnection('gemini-2.5-flash', 'AIza-test-key', connFetch);
+    const connFetch = vi.fn<typeof fetch>().mockResolvedValue(mockJsonResponse({ name: 'models/gemini-3.8-flash' }));
+    const conn = await testGeminiConnection('gemini-3.8-flash', 'AIza-test-key', connFetch);
     expect(conn.ok).toBe(true);
   });
 
@@ -683,7 +683,7 @@ describe('Translation adapters', () => {
     );
 
     const checkRes = await runGeminiCheck({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.8-flash',
       apiKey: 'AIzaTestKey123456',
       text: 'Sample English text.',
       language: 'en-US',

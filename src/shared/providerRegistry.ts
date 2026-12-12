@@ -111,10 +111,10 @@ export const CHECK_PROVIDER_REGISTRY: readonly CheckProviderDescriptor[] = [
     alwaysLocal: false,
     mergeDeterministicLocal: true,
     preferLocalFirst: true,
-    defaultModel: 'gemini-2.5-flash',
+    defaultModel: 'gemini-3.8-flash',
     fields: {
       modelField: 'geminiCheckModel',
-      modelPlaceholder: 'gemini-2.5-flash',
+      modelPlaceholder: 'gemini-3.8-flash',
       modelLabelPrefix: 'Gemini',
       apiKeyField: 'geminiCheckApiKey',
       apiKeyPlaceholder: 'AIza...',

@@ -108,7 +108,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   openAiCheckUrl: 'https://api.openai.com/v1',
   openAiCheckModel: 'gpt-4o-mini',
   openAiCheckApiKey: '',
-  geminiCheckModel: 'gemini-2.5-flash',
+  geminiCheckModel: 'gemini-3.8-flash',
   geminiCheckApiKey: '',
   claudeCheckModel: 'claude-3-5-haiku-latest',
   claudeCheckApiKey: '',

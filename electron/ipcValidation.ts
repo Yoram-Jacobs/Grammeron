@@ -73,9 +73,13 @@ export function sanitizeSettings(input: unknown): AppSettings {
       asString(obj.openAiCheckModel, DEFAULT_SETTINGS.openAiCheckModel, 128).trim() ||
       DEFAULT_SETTINGS.openAiCheckModel,
     openAiCheckApiKey: asString(obj.openAiCheckApiKey, '', 512).trim(),
-    geminiCheckModel:
-      asString(obj.geminiCheckModel, DEFAULT_SETTINGS.geminiCheckModel, 128).trim() ||
-      DEFAULT_SETTINGS.geminiCheckModel,
+    geminiCheckModel: (() => {
+      const raw = asString(obj.geminiCheckModel, DEFAULT_SETTINGS.geminiCheckModel, 128).trim();
+      if (!raw || raw === 'gemini-2.5-flash' || raw === 'gemini-3.5-flash') {
+        return DEFAULT_SETTINGS.geminiCheckModel;
+      }
+      return raw;
+    })(),
     geminiCheckApiKey: asString(obj.geminiCheckApiKey, '', 512).trim(),
     claudeCheckModel:
       asString(obj.claudeCheckModel, DEFAULT_SETTINGS.claudeCheckModel, 128).trim() ||

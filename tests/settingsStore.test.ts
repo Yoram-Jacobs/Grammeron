@@ -54,12 +54,13 @@ describe('settingsStore', () => {
     expect(loaded.deepLApiKey).toBe('deepl-secret');
   });
 
-  it('migrates legacy OpenRouter model IDs on load', async () => {
+  it('migrates legacy OpenRouter and deprecated Gemini model IDs on load while preserving active models', async () => {
     const mem = createMemoryStorage(
       JSON.stringify({
         version: 1,
         preferences: {
           openRouterCheckModel: 'meta-llama/llama-3.3-70b-instruct:free',
+          geminiCheckModel: 'gemini-2.5-flash',
         },
       }),
     );
@@ -75,6 +76,25 @@ describe('settingsStore', () => {
 
     const loaded = await store.load();
     expect(loaded.openRouterCheckModel).toBe(DEFAULT_SETTINGS.openRouterCheckModel);
+    expect(loaded.geminiCheckModel).toBe('gemini-3.8-flash');
+
+    const liteStore = createSettingsStore({
+      storage: createMemoryStorage(
+        JSON.stringify({
+          version: 1,
+          preferences: {
+            geminiCheckModel: 'gemini-3.5-flash-lite',
+          },
+        }),
+      ).storage,
+      cipher: {
+        isAvailable: () => false,
+        encrypt: (s) => s,
+        decrypt: (s) => s,
+      },
+    });
+    const liteLoaded = await liteStore.load();
+    expect(liteLoaded.geminiCheckModel).toBe('gemini-3.5-flash-lite');
   });
 
   it('retains session-only secrets in memory when OS cipher is unavailable', async () => {

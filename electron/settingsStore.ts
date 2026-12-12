@@ -33,6 +33,7 @@ export interface SettingsStore {
 }
 
 const LEGACY_OPENROUTER_MODEL = 'meta-llama/llama-3.3-70b-instruct:free';
+const LEGACY_GEMINI_MODELS = new Set(['gemini-2.5-flash', 'gemini-3.5-flash']);
 
 export function migrateStoredPreferences(raw: Record<string, unknown>): Record<string, unknown> {
   const next = { ...raw };
@@ -41,6 +42,12 @@ export function migrateStoredPreferences(raw: Record<string, unknown>): Record<s
     next.openRouterCheckModel.trim() === LEGACY_OPENROUTER_MODEL
   ) {
     next.openRouterCheckModel = DEFAULT_SETTINGS.openRouterCheckModel;
+  }
+  if (
+    typeof next.geminiCheckModel === 'string' &&
+    LEGACY_GEMINI_MODELS.has(next.geminiCheckModel.trim())
+  ) {
+    next.geminiCheckModel = DEFAULT_SETTINGS.geminiCheckModel;
   }
   return next;
 }

@@ -14,7 +14,7 @@ export interface AiTranslateOptions {
 }
 
 export async function runGeminiTranslate(options: AiTranslateOptions): Promise<TranslateResponse> {
-  const model = options.model.trim() || 'gemini-2.5-flash';
+  const model = options.model.trim() || 'gemini-3.8-flash';
   const apiKey = options.apiKey.trim();
   const providerLabel = `Google Gemini (${model})`;
 
