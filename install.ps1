@@ -9,9 +9,79 @@ $ErrorActionPreference = 'Stop'
 
 $Repo = 'Yoram-Jacobs/Grammeron'
 $ApiUrl = "https://api.github.com/repos/$Repo/releases/latest"
+$LatestWebUrl = "https://github.com/$Repo/releases/latest"
 $Headers = @{ 'User-Agent' = 'Grammeron-Installer'; 'Accept' = 'application/vnd.github+json' }
+$ApiHeaders = @{ 'User-Agent' = 'Grammeron-Installer'; 'Accept' = 'application/vnd.github+json' }
+$Token = if ($env:GITHUB_TOKEN) { $env:GITHUB_TOKEN } elseif ($env:GH_TOKEN) { $env:GH_TOKEN } else { $null }
+if ($Token) {
+    $ApiHeaders['Authorization'] = "Bearer $Token"
+}
 $InstallDir = Join-Path $env:LOCALAPPDATA 'Grammeron'
 $TempDir = Join-Path $env:TEMP ("grammeron-install-" + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+
+function Resolve-LatestReleaseMetadata {
+    # Prefer direct GitHub web redirect so unauthenticated shared/CGNAT IPs
+    # do not hit api.github.com's 60 requests/hour per-IP rate limit.
+    try {
+        $req = [System.Net.HttpWebRequest]::Create($LatestWebUrl)
+        $req.Method = 'HEAD'
+        $req.UserAgent = 'Grammeron-Installer'
+        $req.AllowAutoRedirect = $false
+        $resp = $req.GetResponse()
+        try {
+            $location = $resp.Headers['Location']
+            if ($location -match '/releases/tag/([^/?#]+)$') {
+                $tag = $Matches[1]
+                $ver = $tag.TrimStart('v')
+                $baseDownload = "https://github.com/$Repo/releases/download/$tag"
+                $candidates = @(
+                    "Grammeron-$ver-x64-Setup.exe",
+                    "Grammeron-$ver-win-x64.zip",
+                    "SHA256SUMS-win.txt"
+                )
+                $assets = @()
+                foreach ($name in $candidates) {
+                    $url = "$baseDownload/$name"
+                    try {
+                        $headReq = [System.Net.HttpWebRequest]::Create($url)
+                        $headReq.Method = 'HEAD'
+                        $headReq.UserAgent = 'Grammeron-Installer'
+                        $headReq.AllowAutoRedirect = $true
+                        $headResp = $headReq.GetResponse()
+                        try {
+                            if ([int]$headResp.StatusCode -lt 400) {
+                                $assets += [pscustomobject]@{
+                                    name                 = $name
+                                    browser_download_url = $url
+                                }
+                            }
+                        }
+                        finally {
+                            $headResp.Dispose()
+                        }
+                    }
+                    catch {
+                        # Optional candidate asset does not exist for this release.
+                    }
+                }
+                if ($assets.Count -gt 0) {
+                    return [pscustomobject]@{
+                        tag_name = $tag
+                        assets   = $assets
+                    }
+                }
+            }
+        }
+        finally {
+            $resp.Dispose()
+        }
+    }
+    catch {
+        # Fall back to GitHub REST API if web redirect lookup fails.
+    }
+
+    return Invoke-RestMethod -Uri $ApiUrl -Headers $ApiHeaders -UseBasicParsing
+}
 
 function Verify-Sha256FromRelease {
     param(
@@ -41,7 +111,7 @@ function Verify-Sha256FromRelease {
 try {
     New-Item -ItemType Directory -Path $TempDir -Force | Out-Null
     Write-Host "Checking latest Grammeron release from GitHub ($Repo)..." -ForegroundColor Cyan
-    $release = Invoke-RestMethod -Uri $ApiUrl -Headers $Headers -UseBasicParsing
+    $release = Resolve-LatestReleaseMetadata
 
     $setupAsset = $release.assets | Where-Object { $_.name -like '*Setup*.exe' } | Select-Object -First 1
     if ($setupAsset) {
