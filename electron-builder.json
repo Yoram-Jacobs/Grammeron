@@ -24,7 +24,8 @@
     "enableNodeOptionsEnvironmentVariable": false,
     "enableNodeCliInspectArguments": false,
     "enableEmbeddedAsarIntegrityValidation": true,
-    "onlyLoadAppFromAsar": true
+    "onlyLoadAppFromAsar": true,
+    "resetAdHocDarwinSignature": true
   },
   "win": {
     "icon": "build/icon.ico",
@@ -57,6 +58,31 @@
     "target": [
       "AppImage",
       "deb"
+    ]
+  },
+  "mac": {
+    "icon": "build/icon.png",
+    "category": "public.app-category.productivity",
+    "artifactName": "${productName}-${version}-${arch}.${ext}",
+    "hardenedRuntime": false,
+    "gatekeeperAssess": false,
+    "x64ArchFiles": "Contents/Resources/app.asar.unpacked/node_modules/{@img/sharp-*,onnxruntime-node}/**",
+    "extendInfo": {
+      "NSMicrophoneUsageDescription": "Grammeron uses the microphone for voice dictation."
+    },
+    "target": [
+      {
+        "target": "dmg",
+        "arch": [
+          "universal"
+        ]
+      },
+      {
+        "target": "zip",
+        "arch": [
+          "universal"
+        ]
+      }
     ]
   }
 }

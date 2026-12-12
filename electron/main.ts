@@ -70,9 +70,31 @@ let mainWindow: BrowserWindow | null = null;
 function applyLocalizedAppMenu(uiLanguage: UiLanguageCode): void {
   const t = getUiStrings(uiLanguage);
   const template: MenuItemConstructorOptions[] = [
+    ...(process.platform === 'darwin'
+      ? [
+          {
+            label: app.name,
+            submenu: [
+              { role: 'about' as const },
+              { type: 'separator' as const },
+              { role: 'services' as const },
+              { type: 'separator' as const },
+              { role: 'hide' as const },
+              { role: 'hideOthers' as const },
+              { role: 'unhide' as const },
+              { type: 'separator' as const },
+              { role: 'quit' as const, label: t.menuQuit },
+            ],
+          },
+        ]
+      : []),
     {
       label: t.menuFile,
-      submenu: [{ role: 'quit', label: t.menuQuit }],
+      submenu: [
+        process.platform === 'darwin'
+          ? { role: 'close', label: t.menuClose }
+          : { role: 'quit', label: t.menuQuit },
+      ],
     },
     {
       label: t.menuEdit,
