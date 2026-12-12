@@ -176,7 +176,7 @@ describe('OpenAI-compatible check adapter', () => {
 
     const res = await runOpenAICheck({
       baseUrl: 'https://api.openai.com/v1',
-      model: 'gpt-4o-mini',
+      model: 'gpt-6-luna',
       apiKey: 'sk-test',
       text: 'Good writting takes care.',
       language: 'en-US',
@@ -187,12 +187,15 @@ describe('OpenAI-compatible check adapter', () => {
     expect(res.issues).toHaveLength(1);
     expect(res.issues[0].offset).toBe(5);
     expect(res.issues[0].originalText).toBe('writting');
+    const openaiBody = JSON.parse(String(fetchFn.mock.calls[0]?.[1]?.body ?? '{}'));
+    expect(openaiBody.reasoning_effort).toBe('none');
+    expect(openaiBody.temperature).toBe(0);
   });
 
   it('requires API key for non-local OpenAI endpoints', async () => {
     const res = await runOpenAICheck({
       baseUrl: 'https://api.openai.com/v1',
-      model: 'gpt-4o-mini',
+      model: 'gpt-6-luna',
       apiKey: '',
       text: 'Hello world',
       language: 'en-US',
@@ -535,7 +538,7 @@ describe('Translation adapters', () => {
     );
 
     const claudeRes = await runClaudeCheck({
-      model: 'claude-3-5-haiku-latest',
+      model: 'claude-haiku-5-5',
       apiKey: 'sk-ant-test',
       text: 'This is very nice.',
       language: 'en-US',
@@ -544,6 +547,8 @@ describe('Translation adapters', () => {
     expect(claudeRes.ok).toBe(true);
     expect(claudeRes.providerId).toBe('claude-check');
     expect(claudeRes.issues[0].replacements).toEqual(['polished']);
+    const claudeBody = JSON.parse(String(claudeFetch.mock.calls[0]?.[1]?.body ?? '{}'));
+    expect(claudeBody.temperature).toBeUndefined();
 
     const claudeConn = await testClaudeConnection(
       'sk-ant-test',
@@ -564,6 +569,9 @@ describe('Translation adapters', () => {
     );
     expect(groqRes.ok).toBe(true);
     expect(groqRes.providerId).toBe('groq-check');
+    const groqBody = JSON.parse(String(groqFetch.mock.calls[0]?.[1]?.body ?? '{}'));
+    expect(groqBody.model).toBe('openai/gpt-oss-20b');
+    expect(groqBody.reasoning_effort).toBeUndefined();
 
     const geminiTrans = await dispatchTranslateText(
       'Hello world.',

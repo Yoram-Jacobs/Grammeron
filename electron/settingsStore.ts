@@ -1,5 +1,7 @@
 import {
   getSecretSettingsFields,
+  upgradeLegacyModelId,
+  type ModelSettingsField,
   type SettingsStringField,
 } from '../src/shared/providerRegistry';
 import { DEFAULT_SETTINGS, type AppSettings } from '../src/shared/types';
@@ -32,22 +34,21 @@ export interface SettingsStore {
   getInMemory: () => AppSettings;
 }
 
-const LEGACY_OPENROUTER_MODEL = 'meta-llama/llama-3.3-70b-instruct:free';
-const LEGACY_GEMINI_MODELS = new Set(['gemini-2.5-flash', 'gemini-3.5-flash']);
+const MIGRATED_MODEL_FIELDS: ModelSettingsField[] = [
+  'openRouterCheckModel',
+  'geminiCheckModel',
+  'claudeCheckModel',
+  'groqCheckModel',
+  'openAiCheckModel',
+  'openAiTranslateModel',
+];
 
 export function migrateStoredPreferences(raw: Record<string, unknown>): Record<string, unknown> {
   const next = { ...raw };
-  if (
-    typeof next.openRouterCheckModel === 'string' &&
-    next.openRouterCheckModel.trim() === LEGACY_OPENROUTER_MODEL
-  ) {
-    next.openRouterCheckModel = DEFAULT_SETTINGS.openRouterCheckModel;
-  }
-  if (
-    typeof next.geminiCheckModel === 'string' &&
-    LEGACY_GEMINI_MODELS.has(next.geminiCheckModel.trim())
-  ) {
-    next.geminiCheckModel = DEFAULT_SETTINGS.geminiCheckModel;
+  for (const field of MIGRATED_MODEL_FIELDS) {
+    if (typeof next[field] === 'string') {
+      next[field] = upgradeLegacyModelId(field, next[field], DEFAULT_SETTINGS[field]);
+    }
   }
   return next;
 }

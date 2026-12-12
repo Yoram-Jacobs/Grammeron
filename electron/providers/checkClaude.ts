@@ -21,6 +21,17 @@ export function createClaudeTransport(args: {
   const endpoint = `${ANTHROPIC_API_BASE}/messages`;
   return async ({ systemPrompt, userPrompt, signal }) => {
     try {
+      const bodyPayload: Record<string, unknown> = {
+        model: args.model,
+        max_tokens: 2048,
+        system: systemPrompt,
+        messages: [{ role: 'user', content: userPrompt }],
+      };
+      // Claude 5+ models reject `temperature` with HTTP 400.
+      if (!/^claude-(?:haiku|sonnet|opus|fable)-5/i.test(args.model.trim())) {
+        bodyPayload.temperature = 0;
+      }
+
       const res = await args.fetchFn(endpoint, {
         method: 'POST',
         headers: {
@@ -28,13 +39,7 @@ export function createClaudeTransport(args: {
           'x-api-key': args.apiKey,
           'anthropic-version': '2023-06-01',
         },
-        body: JSON.stringify({
-          model: args.model,
-          max_tokens: 2048,
-          temperature: 0,
-          system: systemPrompt,
-          messages: [{ role: 'user', content: userPrompt }],
-        }),
+        body: JSON.stringify(bodyPayload),
         signal,
       });
 
@@ -65,7 +70,7 @@ export function createClaudeTransport(args: {
 }
 
 export async function runClaudeCheck(options: ClaudeCheckOptions): Promise<CheckTextResponse> {
-  const model = options.model.trim() || 'claude-3-5-haiku-latest';
+  const model = options.model.trim() || 'claude-haiku-5-5';
   const apiKey = options.apiKey.trim();
   const providerLabel = `Anthropic Claude (${model})`;
 
@@ -95,7 +100,7 @@ export async function runClaudeCheck(options: ClaudeCheckOptions): Promise<Check
     idPrefix: 'claude',
     ruleId: 'CLAUDE_CHECK',
     ruleDescription: 'Anthropic Claude context-aware suggestion',
-    notFoundHint: 'Check the Claude model ID in Settings (for example: claude-3-5-haiku-latest).',
+    notFoundHint: 'Check the Claude model ID in Settings (for example: claude-haiku-5-5).',
     signal: options.signal,
     transport: createClaudeTransport({
       model,

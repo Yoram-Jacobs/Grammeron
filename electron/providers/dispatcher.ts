@@ -192,7 +192,7 @@ const CHECK_ADAPTERS: Record<CheckProviderId, CheckAdapter> = {
     }),
 
   'groq-check': ({ text, language, settings, fetchFn, signal }) => {
-    const model = settings.groqCheckModel.trim() || 'llama-3.3-70b-versatile';
+    const model = settings.groqCheckModel.trim() || 'openai/gpt-oss-20b';
     return runOpenAICheck({
       baseUrl: 'https://api.groq.com/openai/v1',
       model: settings.groqCheckModel,
@@ -342,7 +342,7 @@ const TRANSLATE_ADAPTERS: Record<TranslateProviderId, TranslateAdapter> = {
     }),
 
   'groq-translate': ({ text, sourceLang, targetLang, settings, fetchFn }) => {
-    const model = settings.groqCheckModel.trim() || 'llama-3.3-70b-versatile';
+    const model = settings.groqCheckModel.trim() || 'openai/gpt-oss-20b';
     return runOpenAITranslate({
       baseUrl: 'https://api.groq.com/openai/v1',
       model,

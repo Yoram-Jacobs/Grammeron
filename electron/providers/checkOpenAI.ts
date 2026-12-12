@@ -40,14 +40,26 @@ export function createOpenAITransport(args: {
 
   return async ({ systemPrompt, userPrompt, signal }) => {
     try {
+      const trimmedModel = args.model.trim();
+      const isOfficialOpenAi = /^https:\/\/api\.openai\.com\//i.test(args.endpoint);
+      const isOpenAiGpt6 = isOfficialOpenAi && /^gpt-6(?:$|[-.])/i.test(trimmedModel);
+      const isOpenAiLegacyReasoning =
+        isOfficialOpenAi && /^(?:o[1-9]|gpt-5)(?:$|[-.])/i.test(trimmedModel);
+
       const payload: Record<string, unknown> = {
         model: args.model,
-        temperature: args.temperature,
         messages: [
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userPrompt },
         ],
       };
+      if (isOpenAiGpt6) {
+        // GPT-6 models reject `temperature` unless `reasoning_effort` is `none`.
+        payload.reasoning_effort = 'none';
+        payload.temperature = args.temperature;
+      } else if (!isOpenAiLegacyReasoning) {
+        payload.temperature = args.temperature;
+      }
       if (args.maxTokens !== undefined) {
         payload.max_tokens = args.maxTokens;
       }
@@ -138,7 +150,7 @@ export async function runOpenAICheck(options: OpenAICheckOptions): Promise<Check
       error: {
         code: 'not_configured',
         message: 'Model name is not configured.',
-        actionHint: 'Enter a model name (such as gpt-4o-mini or llama3.2) in Settings.',
+        actionHint: 'Enter a model name (such as gpt-6-luna or llama3.2) in Settings.',
       },
     };
   }

@@ -3,6 +3,7 @@ import {
   isLoopbackEndpoint,
   isValidCheckProviderId,
   isValidTranslateProviderId,
+  upgradeLegacyModelId,
 } from '../src/shared/providerRegistry';
 import {
   DEFAULT_SETTINGS,
@@ -69,29 +70,35 @@ export function sanitizeSettings(input: unknown): AppSettings {
     openAiCheckUrl:
       asString(obj.openAiCheckUrl, DEFAULT_SETTINGS.openAiCheckUrl, 512).trim() ||
       DEFAULT_SETTINGS.openAiCheckUrl,
-    openAiCheckModel:
-      asString(obj.openAiCheckModel, DEFAULT_SETTINGS.openAiCheckModel, 128).trim() ||
+    openAiCheckModel: upgradeLegacyModelId(
+      'openAiCheckModel',
+      asString(obj.openAiCheckModel, DEFAULT_SETTINGS.openAiCheckModel, 128),
       DEFAULT_SETTINGS.openAiCheckModel,
+    ),
     openAiCheckApiKey: asString(obj.openAiCheckApiKey, '', 512).trim(),
-    geminiCheckModel: (() => {
-      const raw = asString(obj.geminiCheckModel, DEFAULT_SETTINGS.geminiCheckModel, 128).trim();
-      if (!raw || raw === 'gemini-2.5-flash' || raw === 'gemini-3.5-flash') {
-        return DEFAULT_SETTINGS.geminiCheckModel;
-      }
-      return raw;
-    })(),
+    geminiCheckModel: upgradeLegacyModelId(
+      'geminiCheckModel',
+      asString(obj.geminiCheckModel, DEFAULT_SETTINGS.geminiCheckModel, 128),
+      DEFAULT_SETTINGS.geminiCheckModel,
+    ),
     geminiCheckApiKey: asString(obj.geminiCheckApiKey, '', 512).trim(),
-    claudeCheckModel:
-      asString(obj.claudeCheckModel, DEFAULT_SETTINGS.claudeCheckModel, 128).trim() ||
+    claudeCheckModel: upgradeLegacyModelId(
+      'claudeCheckModel',
+      asString(obj.claudeCheckModel, DEFAULT_SETTINGS.claudeCheckModel, 128),
       DEFAULT_SETTINGS.claudeCheckModel,
+    ),
     claudeCheckApiKey: asString(obj.claudeCheckApiKey, '', 512).trim(),
-    groqCheckModel:
-      asString(obj.groqCheckModel, DEFAULT_SETTINGS.groqCheckModel, 128).trim() ||
+    groqCheckModel: upgradeLegacyModelId(
+      'groqCheckModel',
+      asString(obj.groqCheckModel, DEFAULT_SETTINGS.groqCheckModel, 128),
       DEFAULT_SETTINGS.groqCheckModel,
+    ),
     groqCheckApiKey: asString(obj.groqCheckApiKey, '', 512).trim(),
-    openRouterCheckModel:
-      asString(obj.openRouterCheckModel, DEFAULT_SETTINGS.openRouterCheckModel, 128).trim() ||
+    openRouterCheckModel: upgradeLegacyModelId(
+      'openRouterCheckModel',
+      asString(obj.openRouterCheckModel, DEFAULT_SETTINGS.openRouterCheckModel, 128),
       DEFAULT_SETTINGS.openRouterCheckModel,
+    ),
     openRouterCheckApiKey: asString(obj.openRouterCheckApiKey, '', 512).trim(),
     localOllamaUrl:
       asString(obj.localOllamaUrl, DEFAULT_SETTINGS.localOllamaUrl, 512).trim() ||
@@ -112,11 +119,11 @@ export function sanitizeSettings(input: unknown): AppSettings {
     openAiTranslateUrl:
       asString(obj.openAiTranslateUrl, DEFAULT_SETTINGS.openAiTranslateUrl, 512).trim() ||
       DEFAULT_SETTINGS.openAiTranslateUrl,
-    openAiTranslateModel: asString(
-      obj.openAiTranslateModel,
+    openAiTranslateModel: upgradeLegacyModelId(
+      'openAiTranslateModel',
+      asString(obj.openAiTranslateModel, DEFAULT_SETTINGS.openAiTranslateModel, 128),
       DEFAULT_SETTINGS.openAiTranslateModel,
-      128,
-    ).trim(),
+    ),
     openAiTranslateApiKey: asString(obj.openAiTranslateApiKey, '', 512).trim(),
     editorFontSize,
     ttsRate:

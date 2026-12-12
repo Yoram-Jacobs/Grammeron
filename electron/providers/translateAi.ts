@@ -53,7 +53,7 @@ export async function runGeminiTranslate(options: AiTranslateOptions): Promise<T
 }
 
 export async function runClaudeTranslate(options: AiTranslateOptions): Promise<TranslateResponse> {
-  const model = options.model.trim() || 'claude-3-5-haiku-latest';
+  const model = options.model.trim() || 'claude-haiku-5-5';
   const apiKey = options.apiKey.trim();
   const providerLabel = `Anthropic Claude (${model})`;
 

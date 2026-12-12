@@ -133,10 +133,10 @@ export const CHECK_PROVIDER_REGISTRY: readonly CheckProviderDescriptor[] = [
     alwaysLocal: false,
     mergeDeterministicLocal: true,
     preferLocalFirst: true,
-    defaultModel: 'claude-3-5-haiku-latest',
+    defaultModel: 'claude-haiku-5-5',
     fields: {
       modelField: 'claudeCheckModel',
-      modelPlaceholder: 'claude-3-5-haiku-latest',
+      modelPlaceholder: 'claude-haiku-5-5',
       modelLabelPrefix: 'Claude',
       apiKeyField: 'claudeCheckApiKey',
       apiKeyPlaceholder: 'sk-ant-...',
@@ -156,10 +156,10 @@ export const CHECK_PROVIDER_REGISTRY: readonly CheckProviderDescriptor[] = [
     mergeDeterministicLocal: true,
     preferLocalFirst: true,
     defaultBaseUrl: 'https://api.groq.com/openai/v1',
-    defaultModel: 'llama-3.3-70b-versatile',
+    defaultModel: 'openai/gpt-oss-20b',
     fields: {
       modelField: 'groqCheckModel',
-      modelPlaceholder: 'llama-3.3-70b-versatile',
+      modelPlaceholder: 'openai/gpt-oss-20b',
       modelLabelPrefix: 'Groq',
       apiKeyField: 'groqCheckApiKey',
       apiKeyPlaceholder: 'gsk_...',
@@ -206,7 +206,7 @@ export const CHECK_PROVIDER_REGISTRY: readonly CheckProviderDescriptor[] = [
       urlField: 'openAiCheckUrl',
       urlPlaceholder: 'https://api.openai.com/v1',
       modelField: 'openAiCheckModel',
-      modelPlaceholder: 'gpt-4o-mini',
+      modelPlaceholder: 'gpt-6-luna',
       apiKeyField: 'openAiCheckApiKey',
       apiKeyOptional: true,
       keyHelp: {
@@ -302,7 +302,7 @@ export const TRANSLATE_PROVIDER_REGISTRY: readonly TranslateProviderDescriptor[]
     alwaysLocal: false,
     supportsAutoDetect: true,
     defaultBaseUrl: 'https://api.groq.com/openai/v1',
-    defaultModel: 'llama-3.3-70b-versatile',
+    defaultModel: 'openai/gpt-oss-20b',
     fields: {
       modelField: 'groqCheckModel',
       modelLabelPrefix: 'Groq',
@@ -339,7 +339,7 @@ export const TRANSLATE_PROVIDER_REGISTRY: readonly TranslateProviderDescriptor[]
       urlField: 'openAiTranslateUrl',
       urlPlaceholder: 'https://api.openai.com/v1',
       modelField: 'openAiTranslateModel',
-      modelPlaceholder: 'gpt-4o-mini',
+      modelPlaceholder: 'gpt-6-luna',
       apiKeyField: 'openAiTranslateApiKey',
       apiKeyOptional: true,
     },
@@ -459,4 +459,56 @@ export function resolveSttCapability(settings: AppSettings): SttCapability {
     }
   }
   return { provider: 'local-whisper', audioFormat: 'pcm16k' };
+}
+
+export type ModelSettingsField =
+  | 'geminiCheckModel'
+  | 'claudeCheckModel'
+  | 'groqCheckModel'
+  | 'openRouterCheckModel'
+  | 'openAiCheckModel'
+  | 'openAiTranslateModel';
+
+const LEGACY_MODEL_UPGRADES: Record<ModelSettingsField, Readonly<Record<string, string>>> = {
+  geminiCheckModel: {
+    'gemini-2.5-flash': 'gemini-3.8-flash',
+    'gemini-3.5-flash': 'gemini-3.8-flash',
+  },
+  claudeCheckModel: {
+    'claude-3-5-haiku-latest': 'claude-haiku-5-5',
+    'claude-3-5-haiku-20241022': 'claude-haiku-5-5',
+    'claude-3-haiku-20240307': 'claude-haiku-5-5',
+  },
+  groqCheckModel: {
+    'llama-3.3-70b-versatile': 'openai/gpt-oss-20b',
+    'llama-3.1-8b-instant': 'openai/gpt-oss-20b',
+  },
+  openRouterCheckModel: {
+    'meta-llama/llama-3.3-70b-instruct:free': 'openrouter/free',
+  },
+  openAiCheckModel: {
+    'gpt-4o-mini': 'gpt-6-luna',
+    'gpt-4o-mini-2024-07-18': 'gpt-6-luna',
+    'gpt-5-nano': 'gpt-6-luna',
+    'gpt-5-nano-2025-08-07': 'gpt-6-luna',
+  },
+  openAiTranslateModel: {
+    'gpt-4o-mini': 'gpt-6-luna',
+    'gpt-4o-mini-2024-07-18': 'gpt-6-luna',
+    'gpt-5-nano': 'gpt-6-luna',
+    'gpt-5-nano-2025-08-07': 'gpt-6-luna',
+  },
+};
+
+/** Upgrades retired or deprecated supplier default model IDs while preserving custom choices. */
+export function upgradeLegacyModelId(
+  field: ModelSettingsField,
+  rawValue: string,
+  fallback: string,
+): string {
+  const trimmed = rawValue.trim();
+  if (!trimmed) {
+    return fallback;
+  }
+  return LEGACY_MODEL_UPGRADES[field][trimmed] ?? trimmed;
 }

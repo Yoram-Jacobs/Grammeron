@@ -54,13 +54,17 @@ describe('settingsStore', () => {
     expect(loaded.deepLApiKey).toBe('deepl-secret');
   });
 
-  it('migrates legacy OpenRouter and deprecated Gemini model IDs on load while preserving active models', async () => {
+  it('migrates legacy OpenRouter and deprecated supplier model IDs on load while preserving active models', async () => {
     const mem = createMemoryStorage(
       JSON.stringify({
         version: 1,
         preferences: {
           openRouterCheckModel: 'meta-llama/llama-3.3-70b-instruct:free',
           geminiCheckModel: 'gemini-2.5-flash',
+          claudeCheckModel: 'claude-3-5-haiku-latest',
+          groqCheckModel: 'llama-3.3-70b-versatile',
+          openAiCheckModel: 'gpt-4o-mini',
+          openAiTranslateModel: 'gpt-4o-mini',
         },
       }),
     );
@@ -77,6 +81,10 @@ describe('settingsStore', () => {
     const loaded = await store.load();
     expect(loaded.openRouterCheckModel).toBe(DEFAULT_SETTINGS.openRouterCheckModel);
     expect(loaded.geminiCheckModel).toBe('gemini-3.8-flash');
+    expect(loaded.claudeCheckModel).toBe('claude-haiku-5-5');
+    expect(loaded.groqCheckModel).toBe('openai/gpt-oss-20b');
+    expect(loaded.openAiCheckModel).toBe('gpt-6-luna');
+    expect(loaded.openAiTranslateModel).toBe('gpt-6-luna');
 
     const liteStore = createSettingsStore({
       storage: createMemoryStorage(
