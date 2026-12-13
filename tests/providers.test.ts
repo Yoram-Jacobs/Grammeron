@@ -512,7 +512,7 @@ describe('Translation adapters', () => {
       { ...DEFAULT_SETTINGS, checkProvider: 'languagetool-public' },
     );
     expect(localMissingSamples.ok).toBe(false);
-    expect(localMissingSamples.providerLabel).toBe('Local Whisper (On-Device)');
+    expect(localMissingSamples.providerLabel).toBe('Local Whisper Large v3 Turbo (On-Device)');
     expect(localMissingSamples.error?.code).toBe('validation_error');
   });
 

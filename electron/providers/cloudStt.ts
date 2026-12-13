@@ -143,11 +143,12 @@ async function transcribeWithGemini(
     }
 
     const payload = (await res.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>;
     };
     const rawText =
       payload.candidates?.[0]?.content?.parts
-        ?.map((p) => p.text ?? '')
+        ?.filter((p) => p.thought !== true && typeof p.text === 'string')
+        .map((p) => p.text ?? '')
         .join('') ?? '';
     const text = sanitizeSttTranscript(rawText);
 

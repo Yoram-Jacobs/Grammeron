@@ -63,6 +63,18 @@ let activePlaybackRate = 1;
 let accumulatedAudioScaledSec = 0;
 let lastAudioTimeSec = 0;
 
+export function resolveSpeechBcp47Tag(code: string): string | undefined {
+  const trimmed = (code ?? '').trim();
+  const lower = trimmed.toLowerCase();
+  if (!lower || lower === 'auto') {
+    return undefined;
+  }
+  if (trimmed.includes('-')) {
+    return trimmed;
+  }
+  return SHORT_TO_BCP47[lower] ?? trimmed;
+}
+
 /**
  * Resolves a BCP-47 locale tag suitable for OS/native and cloud TTS engines
  * from the selected language code and text content.

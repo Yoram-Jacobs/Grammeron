@@ -101,7 +101,8 @@ async function getLocalWhisperPipeline(): Promise<WhisperPipeline> {
     env.allowLocalModels = true;
     const pipe = (await pipeline(
       'automatic-speech-recognition',
-      'Xenova/whisper-base',
+      'onnx-community/whisper-large-v3-turbo',
+      { dtype: 'q8' },
     )) as unknown as WhisperPipeline;
     cachedWhisperPipeline = pipe;
     return pipe;
@@ -126,7 +127,7 @@ export async function dispatchTranscribeAudio(
     return cloudResult;
   }
 
-  const providerLabel = 'Local Whisper (On-Device)';
+  const providerLabel = 'Local Whisper Large v3 Turbo (On-Device)';
   if (!Array.isArray(req.pcm16k) || req.pcm16k.length === 0) {
     return {
       ok: false,

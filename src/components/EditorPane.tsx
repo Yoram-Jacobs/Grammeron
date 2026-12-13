@@ -27,11 +27,12 @@ import {
   type TextRange,
 } from '../shared/textEngine';
 import type { CheckIssue, CheckProviderId, LanguageOption } from '../shared/types';
+import { type RecordedAudioPayload } from '../utils/audioRecorder';
 import {
-  startMicrophoneRecording,
-  type ActiveAudioRecording,
-  type RecordedAudioPayload,
-} from '../utils/audioRecorder';
+  appendDictatedText,
+  startUnifiedDictation,
+  type ActiveDictationSession,
+} from '../utils/nativeDictation';
 import { copyToClipboard } from '../utils/clipboard';
 import { syncTextareaAutoHeight } from '../utils/textareaAutoSize';
 import {
@@ -128,7 +129,9 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const hoverCloseTimerRef = useRef<number | null>(null);
   const copyTimerRef = useRef<number | null>(null);
-  const recordingRef = useRef<ActiveAudioRecording | null>(null);
+  const recordingRef = useRef<ActiveDictationSession | null>(null);
+  const latestTextRef = useRef(text);
+  latestTextRef.current = text;
 
   const stats = useMemo(() => computeTextStats(text), [text]);
   const openIssues = useMemo(() => issues.filter((item) => item.status === 'open'), [issues]);
@@ -280,17 +283,13 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
       setIsDictating(false);
       setIsTranscribing(true);
       try {
-        const audio = await recordingRef.current.stop();
+        const spoken = await recordingRef.current.stop();
         recordingRef.current = null;
-        const res = await onTranscribeAudio(audio);
-        if (!res.ok) {
-          setSttError(res.errorMessage ?? 'Speech transcription failed.');
-        } else if (res.text?.trim()) {
-          const spoken = res.text.trim();
-          const separator = text.length > 0 && !/\s$/.test(text) ? ' ' : '';
-          onChangeText(`${text}${separator}${spoken}`);
+        if (spoken.trim()) {
+          onChangeText(appendDictatedText(latestTextRef.current, spoken));
         }
       } catch (err) {
+        recordingRef.current = null;
         setSttError(err instanceof Error ? err.message : 'Failed to process microphone audio.');
       } finally {
         setIsTranscribing(false);
@@ -299,7 +298,24 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
     }
 
     try {
-      const active = await startMicrophoneRecording({ format: requiredAudioFormat });
+      const active = await startUnifiedDictation({
+        language: checkLanguage,
+        offlineOnly,
+        requiredAudioFormat,
+        onTranscribeAudio,
+        onAutoResult: (spoken) => {
+          recordingRef.current = null;
+          setIsDictating(false);
+          if (spoken.trim()) {
+            onChangeText(appendDictatedText(latestTextRef.current, spoken));
+          }
+        },
+        onAutoError: (msg) => {
+          recordingRef.current = null;
+          setIsDictating(false);
+          setSttError(msg);
+        },
+      });
       recordingRef.current = active;
       setIsDictating(true);
     } catch (err) {

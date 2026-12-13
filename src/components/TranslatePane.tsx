@@ -25,11 +25,12 @@ import {
 import { getTranslateProvider } from '../shared/providerRegistry';
 import { applySpokenHighlight, type TextRange } from '../shared/textEngine';
 import type { ProviderError, TranslateProviderId } from '../shared/types';
+import { type RecordedAudioPayload } from '../utils/audioRecorder';
 import {
-  startMicrophoneRecording,
-  type ActiveAudioRecording,
-  type RecordedAudioPayload,
-} from '../utils/audioRecorder';
+  appendDictatedText,
+  startUnifiedDictation,
+  type ActiveDictationSession,
+} from '../utils/nativeDictation';
 import { copyToClipboard } from '../utils/clipboard';
 import { syncTextareaAutoHeight } from '../utils/textareaAutoSize';
 import {
@@ -115,7 +116,9 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
   const [sttError, setSttError] = useState<string | null>(null);
   const copyTimerRef = useRef<number | null>(null);
   const replaceTimerRef = useRef<number | null>(null);
-  const recordingRef = useRef<ActiveAudioRecording | null>(null);
+  const recordingRef = useRef<ActiveDictationSession | null>(null);
+  const latestSourceTextRef = useRef(sourceText);
+  latestSourceTextRef.current = sourceText;
   const sourceTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const sourceBackdropRef = useRef<HTMLDivElement | null>(null);
   const outputTextareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -138,17 +141,13 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
       setIsDictating(false);
       setIsTranscribing(true);
       try {
-        const audio = await recordingRef.current.stop();
+        const spoken = await recordingRef.current.stop();
         recordingRef.current = null;
-        const res = await onTranscribeAudio(audio);
-        if (!res.ok) {
-          setSttError(res.errorMessage ?? 'Speech transcription failed.');
-        } else if (res.text?.trim()) {
-          const spoken = res.text.trim();
-          const separator = sourceText.length > 0 && !/\s$/.test(sourceText) ? ' ' : '';
-          onChangeSourceText(`${sourceText}${separator}${spoken}`);
+        if (spoken.trim()) {
+          onChangeSourceText(appendDictatedText(latestSourceTextRef.current, spoken));
         }
       } catch (err) {
+        recordingRef.current = null;
         setSttError(err instanceof Error ? err.message : 'Failed to process microphone audio.');
       } finally {
         setIsTranscribing(false);
@@ -157,7 +156,24 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
     }
 
     try {
-      const active = await startMicrophoneRecording({ format: requiredAudioFormat });
+      const active = await startUnifiedDictation({
+        language: sourceLang,
+        offlineOnly,
+        requiredAudioFormat,
+        onTranscribeAudio,
+        onAutoResult: (spoken) => {
+          recordingRef.current = null;
+          setIsDictating(false);
+          if (spoken.trim()) {
+            onChangeSourceText(appendDictatedText(latestSourceTextRef.current, spoken));
+          }
+        },
+        onAutoError: (msg) => {
+          recordingRef.current = null;
+          setIsDictating(false);
+          setSttError(msg);
+        },
+      });
       recordingRef.current = active;
       setIsDictating(true);
     } catch (err) {

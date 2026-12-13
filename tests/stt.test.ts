@@ -8,6 +8,11 @@ import {
   preprocessSpeechPcm16k,
   resampleTo16kMono,
 } from '../src/utils/audioRecorder';
+import {
+  appendDictatedText,
+  startUnifiedDictation,
+  type NativeSpeechPlugin,
+} from '../src/utils/nativeDictation';
 
 describe('stt & capability routing', () => {
   it('resolves encoded vs pcm16k capability from provider and offline settings', () => {
@@ -184,5 +189,68 @@ describe('stt & capability routing', () => {
     expect(form.get('temperature')).toBe('0');
     expect(form.get('language')).toBe('he');
     expect((form.get('file') as File).name).toBe('dictation.wav');
+
+    const thoughtGeminiFetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  { thought: true, text: 'Internal thinking trace' },
+                  { text: 'שלום נארין' },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    const cleanGeminiStt = await dispatchCloudTranscribeAudio(
+      { audioBase64: 'AAAA', mimeType: 'audio/wav', language: 'he-IL' },
+      { ...DEFAULT_SETTINGS, checkProvider: 'gemini-check', geminiCheckApiKey: 'AIza-key' },
+      thoughtGeminiFetch,
+    );
+    expect(cleanGeminiStt?.ok).toBe(true);
+    expect(cleanGeminiStt?.text).toBe('שלום נארין');
+  });
+
+  it('uses Android native SpeechRecognizer when available on Capacitor Android', async () => {
+    expect(appendDictatedText('Hello', 'world')).toBe('Hello world');
+    expect(appendDictatedText('Hello ', 'world')).toBe('Hello world');
+
+    const listeners: Record<string, (data: unknown) => void> = {};
+    let startArgs: { language?: string; preferOffline?: boolean } | undefined;
+    const stopSpy = vi.fn(async () => {
+      listeners.speechResult?.({ text: 'שלום עולם', isFinal: true });
+    });
+
+    const mockPlugin: NativeSpeechPlugin = {
+      isAvailable: vi.fn(async () => ({ available: true })),
+      startListening: vi.fn(async (opts) => {
+        startArgs = opts;
+        return { listening: true };
+      }),
+      stopListening: stopSpy,
+      cancelListening: vi.fn(async () => undefined),
+      addListener: vi.fn(async (eventName: string, fn: (data: unknown) => void) => {
+        listeners[eventName] = fn;
+        return { remove: async () => undefined };
+      }) as unknown as NativeSpeechPlugin['addListener'],
+    };
+
+    const session = await startUnifiedDictation({
+      language: 'he',
+      offlineOnly: true,
+      onTranscribeAudio: vi.fn(async () => ({ ok: true, text: 'fallback' })),
+      nativePlugin: mockPlugin,
+      isAndroidNative: true,
+    });
+
+    expect(startArgs).toEqual({ language: 'he-IL', preferOffline: true });
+    const transcript = await session.stop();
+    expect(stopSpy).toHaveBeenCalledTimes(1);
+    expect(transcript).toBe('שלום עולם');
   });
 });
