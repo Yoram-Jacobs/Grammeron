@@ -1,4 +1,4 @@
-import type { ConnectionTestResult } from './types';
+﻿import type { ConnectionTestResult } from './types';
 
 export type UiLanguageCode =
   | 'en'
@@ -214,7 +214,6 @@ export interface UiStrings {
   translateNetworkDesc: string;
   translateUnavailable: string;
   translateEmptyState: string;
-  noTranslationYet: string;
   alternativesLabel: string;
   menuFile: string;
   menuEdit: string;
@@ -402,7 +401,6 @@ const EN_STRINGS: UiStrings = {
   translateUnavailable: 'Translation Unavailable',
   translateEmptyState:
     'Choose your source and target languages, then click Translate. Your original editor draft stays untouched.',
-  noTranslationYet: 'No translation run yet.',
   alternativesLabel: 'Alternatives:',
   menuFile: 'File',
   menuEdit: 'Edit',
@@ -582,7 +580,6 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     translateNetworkDesc: 'הטקסט נשאר מקומי עד שתלחץ על',
     translateUnavailable: 'התרגום אינו זמין',
     translateEmptyState: 'בחר שפת מקור ושפת יעד ולחץ על תרגם. הטיוטה המקורית שלך בעורך אינה משתנה.',
-    noTranslationYet: 'טרם בוצע תרגום.',
     alternativesLabel: 'חלופות:',
     menuFile: 'קובץ',
     menuEdit: 'עריכה',
@@ -759,7 +756,6 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     translateNetworkDesc: 'يبقى النص محليًا حتى تنقر على',
     translateUnavailable: 'الترجمة غير متاحة',
     translateEmptyState: 'اختر لغة المصدر والهدف ثم انقر ترجمة. تبقى مسودة المحرر الأصلية دون تغيير.',
-    noTranslationYet: 'لم يتم إجراء أي ترجمة بعد.',
     alternativesLabel: 'بدائل:',
     menuFile: 'ملف',
     menuEdit: 'تحرير',
@@ -936,7 +932,6 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     translateNetworkDesc: 'El texto permanece local hasta que hagas clic en',
     translateUnavailable: 'Traducción no disponible',
     translateEmptyState: 'Elige los idiomas de origen y destino y haz clic en Traducir. Tu borrador original permanece intacto.',
-    noTranslationYet: 'Aún no se ha ejecutado ninguna traducción.',
     alternativesLabel: 'Alternativas:',
     menuFile: 'Archivo',
     menuEdit: 'Edición',
@@ -1113,7 +1108,6 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     translateNetworkDesc: 'Le texte reste local jusqu’au clic sur',
     translateUnavailable: 'Traduction indisponible',
     translateEmptyState: 'Choisissez les langues source et cible, puis cliquez sur Traduire. Votre brouillon reste intact.',
-    noTranslationYet: 'Aucune traduction effectuée.',
     alternativesLabel: 'Variantes :',
     menuFile: 'Fichier',
     menuEdit: 'Édition',
@@ -1290,7 +1284,6 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     translateNetworkDesc: 'Text bleibt lokal, bis Sie klicken auf',
     translateUnavailable: 'Übersetzung nicht verfügbar',
     translateEmptyState: 'Wählen Sie Ausgangs- und Zielsprache und klicken Sie auf Übersetzen. Ihr Entwurf bleibt unverändert.',
-    noTranslationYet: 'Noch keine Übersetzung ausgeführt.',
     alternativesLabel: 'Alternativen:',
     menuFile: 'Datei',
     menuEdit: 'Bearbeiten',
@@ -1467,7 +1460,6 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     translateNetworkDesc: 'O texto permanece local até clicar em',
     translateUnavailable: 'Tradução indisponível',
     translateEmptyState: 'Escolha os idiomas de origem e destino e clique em Traduzir. Seu rascunho permanece intacto.',
-    noTranslationYet: 'Nenhuma tradução executada ainda.',
     alternativesLabel: 'Alternativas:',
     menuFile: 'Arquivo',
     menuEdit: 'Editar',
@@ -1644,7 +1636,6 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     translateNetworkDesc: 'Il testo resta locale finché non fai clic su',
     translateUnavailable: 'Traduzione non disponibile',
     translateEmptyState: 'Scegli le lingue di origine e destinazione, poi fai clic su Traduci. La bozza originale resta invariata.',
-    noTranslationYet: 'Nessuna traduzione eseguita.',
     alternativesLabel: 'Alternative:',
     menuFile: 'File',
     menuEdit: 'Modifica',
@@ -1821,7 +1812,6 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     translateNetworkDesc: 'Tekst blijft lokaal totdat je klikt op',
     translateUnavailable: 'Vertaling niet beschikbaar',
     translateEmptyState: 'Kies bron- en doeltaal en klik op Vertalen. Je oorspronkelijke concept blijft ongewijzigd.',
-    noTranslationYet: 'Nog geen vertaling uitgevoerd.',
     alternativesLabel: 'Alternatieven:',
     menuFile: 'Bestand',
     menuEdit: 'Bewerken',
@@ -1998,7 +1988,6 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     translateNetworkDesc: 'Tekst pozostaje lokalnie do kliknięcia',
     translateUnavailable: 'Tłumaczenie niedostępne',
     translateEmptyState: 'Wybierz języki źródłowy i docelowy, a następnie kliknij Tłumacz. Oryginalny szkic pozostaje nietknięty.',
-    noTranslationYet: 'Nie uruchomiono jeszcze tłumaczenia.',
     alternativesLabel: 'Alternatywy:',
     menuFile: 'Plik',
     menuEdit: 'Edycja',
@@ -2175,7 +2164,6 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     translateNetworkDesc: 'Текст остаётся локальным до нажатия',
     translateUnavailable: 'Перевод недоступен',
     translateEmptyState: 'Выберите исходный и целевой языки и нажмите Перевести. Исходный черновик не изменится.',
-    noTranslationYet: 'Перевод ещё не выполнялся.',
     alternativesLabel: 'Варианты:',
     menuFile: 'Файл',
     menuEdit: 'Правка',
@@ -2352,7 +2340,6 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     translateNetworkDesc: 'Текст залишається локальним, доки ви не натиснете',
     translateUnavailable: 'Переклад недоступний',
     translateEmptyState: 'Оберіть вихідну й цільову мови та натисніть Перекласти. Оригінальна чернетка залишиться без змін.',
-    noTranslationYet: 'Переклад ще не запускався.',
     alternativesLabel: 'Варіанти:',
     menuFile: 'Файл',
     menuEdit: 'Редагування',
@@ -2529,7 +2516,6 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     translateNetworkDesc: 'クリックするまでテキストはローカルに保持されます：',
     translateUnavailable: '翻訳を利用できません',
     translateEmptyState: '原文と訳文の言語を選択し、「翻訳する」をクリックしてください。エディタの下書きはそのまま保持されます。',
-    noTranslationYet: 'まだ翻訳は実行されていません。',
     alternativesLabel: '候補：',
     menuFile: 'ファイル',
     menuEdit: '編集',
@@ -2706,7 +2692,6 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     translateNetworkDesc: '在点击之前文本保留在本地：',
     translateUnavailable: '翻译不可用',
     translateEmptyState: '选择源语言和目标语言，然后点击“翻译”。主编辑器中的原始草稿保持不变。',
-    noTranslationYet: '尚未执行翻译。',
     alternativesLabel: '备选：',
     menuFile: '文件',
     menuEdit: '编辑',
@@ -2883,7 +2868,6 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     translateNetworkDesc: 'Teksten forbliver lokal, indtil du klikker på',
     translateUnavailable: 'Oversættelse utilgængelig',
     translateEmptyState: 'Vælg kilde- og målsprog, og klik derefter på Oversæt. Din originale kladde forbliver urørt.',
-    noTranslationYet: 'Ingen oversættelse kørt endnu.',
     alternativesLabel: 'Alternativer:',
     menuFile: 'Filer',
     menuEdit: 'Rediger',
@@ -3060,7 +3044,6 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     translateNetworkDesc: 'Texten stannar lokalt tills du klickar på',
     translateUnavailable: 'Översättning ej tillgänglig',
     translateEmptyState: 'Välj käll- och målspråk och klicka sedan på Översätt. Ditt ursprungliga utkast förblir orört.',
-    noTranslationYet: 'Ingen översättning har körts ännu.',
     alternativesLabel: 'Alternativ:',
     menuFile: 'Arkiv',
     menuEdit: 'Redigera',
@@ -3239,7 +3222,6 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     translateNetworkDesc: 'ข้อความจะอยู่บนเครื่องจนกว่าคุณจะคลิก',
     translateUnavailable: 'ไม่สามารถแปลภาษาได้',
     translateEmptyState: 'เลือกภาษาต้นทางและปลายทาง แล้วคลิก แปลภาษา ร่างต้นฉบับในตัวแก้ไขของคุณจะไม่ถูกเปลี่ยนแปลง',
-    noTranslationYet: 'ยังไม่ได้เริ่มการแปล',
     alternativesLabel: 'ตัวเลือกอื่น:',
     menuFile: 'ไฟล์',
     menuEdit: 'แก้ไข',
@@ -3425,7 +3407,6 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     translateUnavailable: 'ትርጉም አይገኝም',
     translateEmptyState:
       'የምንጭ እና የዒላማ ቋንቋዎችን ይምረጡ፣ ከዚያ ተርጉምን ይጫኑ። ዋናው ረቂቅዎ አይነካም።',
-    noTranslationYet: 'ገና ትርጉም አልተካሄደም።',
     alternativesLabel: 'አማራጮች፡',
     menuFile: 'ፋይል',
     menuEdit: 'አርትዕ',
@@ -3611,7 +3592,6 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     translateUnavailable: 'अनुवाद उपलब्ध छैन',
     translateEmptyState:
       'स्रोत र लक्षित भाषा छान्नुहोस्, त्यसपछि अनुवाद गर्नुहोस् थिच्नुहोस्। तपाईंको मूल मस्यौदा सुरक्षित रहनेछ।',
-    noTranslationYet: 'अहिलेसम्म कुनै अनुवाद गरिएको छैन।',
     alternativesLabel: 'विकल्पहरू:',
     menuFile: 'फाइल',
     menuEdit: 'सम्पादन',
@@ -3800,7 +3780,6 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     translateUnavailable: '번역 사용 불가',
     translateEmptyState:
       '원본 및 대상 언어를 선택한 다음 번역을 클릭하세요. 원래 편집기 초안은 그대로 유지됩니다.',
-    noTranslationYet: '아직 실행된 번역이 없습니다.',
     alternativesLabel: '대안:',
     menuFile: '파일',
     menuEdit: '편집',
@@ -3989,7 +3968,6 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     translateUnavailable: 'පරිවර්තනය ලබාගත නොහැක',
     translateEmptyState:
       'මූල සහ ඉලක්ක භාෂා තෝරා පරිවර්තනය කරන්න ක්ලික් කරන්න. ඔබේ මුල් කෙටුම්පත එලෙසම පවතී.',
-    noTranslationYet: 'තවමත් පරිවර්තනයක් සිදු කර නැත.',
     alternativesLabel: 'විකල්ප:',
     menuFile: 'ගොනුව',
     menuEdit: 'සංස්කරණය',
@@ -4178,7 +4156,6 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     translateUnavailable: 'மொழிபெயர்ப்பு கிடைக்கவில்லை',
     translateEmptyState:
       'மூல மற்றும் இலக்கு மொழிகளைத் தேர்ந்தெடுத்து மொழிபெயர் அழுத்தவும். உங்கள் மூல வரைவு மாற்றப்படாது.',
-    noTranslationYet: 'இன்னும் மொழிபெயர்ப்பு எதுவும் இயக்கப்படவில்லை.',
     alternativesLabel: 'மாற்றுகள்:',
     menuFile: 'கோப்பு',
     menuEdit: 'திருத்து',
@@ -4368,7 +4345,6 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     translateUnavailable: 'Hindi Magamit ang Pagsasalin',
     translateEmptyState:
       'Piliin ang pinagmulan at target na wika, pagkatapos ay pindutin ang Isalin. Hindi maaapektuhan ang orihinal mong draft.',
-    noTranslationYet: 'Wala pang naisagawang pagsasalin.',
     alternativesLabel: 'Mga Alternatibo:',
     menuFile: 'File',
     menuEdit: 'I-edit',
@@ -4558,7 +4534,6 @@ const TRANSLATIONS: Record<UiLanguageCode, UiStrings> = {
     translateUnavailable: 'Dịch thuật không khả dụng',
     translateEmptyState:
       'Chọn ngôn ngữ nguồn và đích, sau đó nhấn Dịch. Bản nháp gốc của bạn vẫn giữ nguyên.',
-    noTranslationYet: 'Chưa thực hiện bản dịch nào.',
     alternativesLabel: 'Phương án khác:',
     menuFile: 'Tệp',
     menuEdit: 'Chỉnh sửa',

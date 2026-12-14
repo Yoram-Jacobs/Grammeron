@@ -695,11 +695,11 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
             </div>
           )}
 
-          <div className="translate-box-footer">
-            <span className="attribution-text">
-              {attribution ?? t.noTranslationYet}
-            </span>
-          </div>
+          {attribution && (
+            <div className="translate-box-footer">
+              <span className="attribution-text">{attribution}</span>
+            </div>
+          )}
 
           {alternatives.length > 0 && (
             <div className="alternatives-strip">
