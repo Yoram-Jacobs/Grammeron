@@ -156,7 +156,11 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
     const syncHeight = () => syncTextareaAutoHeight(textareaRef.current);
     syncHeight();
     window.addEventListener('resize', syncHeight);
-    return () => window.removeEventListener('resize', syncHeight);
+    window.visualViewport?.addEventListener('resize', syncHeight);
+    return () => {
+      window.removeEventListener('resize', syncHeight);
+      window.visualViewport?.removeEventListener('resize', syncHeight);
+    };
   }, [text, fontSize]);
 
   useEffect(() => {
@@ -219,6 +223,42 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
     if (!textareaRef.current || !backdropRef.current) return;
     backdropRef.current.scrollTop = textareaRef.current.scrollTop;
     backdropRef.current.scrollLeft = textareaRef.current.scrollLeft;
+  };
+
+  const isCoarsePointer = () =>
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(pointer: coarse)').matches;
+
+  const handleEditorClick = (e: React.MouseEvent<HTMLTextAreaElement>) => {
+    if (openIssues.length === 0) {
+      return;
+    }
+    const el = e.currentTarget;
+    const cursor = el.selectionStart;
+    if (cursor === null || cursor !== el.selectionEnd) {
+      return;
+    }
+    const match = openIssues.find(
+      (item) => cursor >= item.offset && cursor <= item.offset + Math.max(1, item.length),
+    );
+    if (!match) {
+      if (isCoarsePointer() && hoveredPopover) {
+        setHoveredPopover(null);
+      }
+      return;
+    }
+    onSelectIssue(match.id);
+    if (isCoarsePointer()) {
+      const mark = backdropRef.current?.querySelector<HTMLElement>(
+        `mark[data-issue-id="${match.id}"]`,
+      );
+      const rect = mark?.getClientRects()[0] ?? mark?.getBoundingClientRect();
+      if (rect) {
+        cancelHoverClose();
+        openPopoverAtRect(match, rect);
+      }
+    }
   };
 
   const handleEditorMouseMove = (e: React.MouseEvent<HTMLTextAreaElement>) => {
@@ -610,6 +650,7 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
           placeholder={t.editorPlaceholder}
           value={text}
           onChange={(e) => onChangeText(e.target.value)}
+          onClick={handleEditorClick}
           onScroll={syncScroll}
           onMouseMove={handleEditorMouseMove}
           onMouseLeave={scheduleHoverClose}
@@ -750,7 +791,19 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
                   <button
                     key={seg.issue!.id}
                     type="button"
-                    onClick={() => onSelectIssue(seg.issue!.id)}
+                    onClick={(e) => {
+                      onSelectIssue(seg.issue!.id);
+                      if (isCoarsePointer()) {
+                        cancelHoverClose();
+                        const mark = backdropRef.current?.querySelector<HTMLElement>(
+                          `mark[data-issue-id="${seg.issue!.id}"]`,
+                        );
+                        openPopoverAtRect(
+                          seg.issue!,
+                          mark ? mark.getBoundingClientRect() : e.currentTarget.getBoundingClientRect(),
+                        );
+                      }
+                    }}
                     onMouseEnter={(e) => {
                       cancelHoverClose();
                       const mark = backdropRef.current?.querySelector<HTMLElement>(

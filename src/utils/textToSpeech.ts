@@ -678,9 +678,10 @@ export async function speakText(options: SpeakTextOptions): Promise<void> {
   }
 
   // Create and unlock AudioContext synchronously while inside the user click gesture
-  // so cloud audio playback is never blocked after an async IPC/network round-trip.
+  // so cloud audio playback is never blocked after an async IPC/network round-trip
+  // (critical on iOS/iPadOS WKWebView and desktop Safari).
   let prewarmedCtx: AudioContext | null = null;
-  if (!Capacitor.isNativePlatform() && options.synthesizeCloud) {
+  if (options.synthesizeCloud) {
     const AudioCtxCtor = getAudioContextConstructor();
     if (AudioCtxCtor) {
       try {
@@ -760,6 +761,7 @@ export async function speakText(options: SpeakTextOptions): Promise<void> {
         });
 
         if (sessionId === activeSessionId) {
+          stopWebAudioPlayback();
           options.onWord?.(null);
           options.onEnd?.();
         }

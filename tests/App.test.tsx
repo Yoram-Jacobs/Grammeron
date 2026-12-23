@@ -595,6 +595,21 @@ describe('Grammeron App UI', () => {
       });
       expect(sttAndroid.ok).toBe(false);
       expect(sttAndroid.error?.message).toContain('On Android,');
+
+      const { Capacitor } = await import('@capacitor/core');
+      const platformSpy = vi.spyOn(Capacitor, 'getPlatform').mockReturnValue('ios');
+      try {
+        const sttIos = await bridge.transcribeAudio({
+          audioBase64: 'AAAA',
+          mimeType: 'audio/mp4',
+          language: 'en',
+          settings: { ...DEFAULT_SETTINGS },
+        });
+        expect(sttIos.ok).toBe(false);
+        expect(sttIos.error?.message).toContain('On iPhone and iPad,');
+      } finally {
+        platformSpy.mockRestore();
+      }
     } finally {
       window.grammeron = origGrammeron;
     }

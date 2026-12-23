@@ -23,6 +23,7 @@
     "sync:ios": "npm run build && npx cap sync ios",
     "sync:mobile": "npm run build && npx cap sync",
     "open:ios": "npx cap open ios",
+    "package:ios:sim": "npm run sync:ios && xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' build",
     "package:android": "npm run sync:android && cd android && gradlew.bat assembleDebug"
   },
   "dependencies": {

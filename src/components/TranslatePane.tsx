@@ -274,7 +274,11 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
     };
     syncHeights();
     window.addEventListener('resize', syncHeights);
-    return () => window.removeEventListener('resize', syncHeights);
+    window.visualViewport?.addEventListener('resize', syncHeights);
+    return () => {
+      window.removeEventListener('resize', syncHeights);
+      window.visualViewport?.removeEventListener('resize', syncHeights);
+    };
   }, [sourceText, translatedText, isTranslating, translateError]);
   const providerMeta = {
     label: transDesc.shortLabel,
