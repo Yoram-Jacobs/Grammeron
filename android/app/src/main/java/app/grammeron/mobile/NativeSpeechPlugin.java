@@ -3,6 +3,8 @@ package app.grammeron.mobile;
 import android.Manifest;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
@@ -28,7 +30,9 @@ public class NativeSpeechPlugin extends Plugin {
     private int activeSessionId = 0;
     private boolean sessionFinished = false;
     private boolean stopRequested = false;
+    private int disconnectRetryCount = 0;
     private String latestPartial = "";
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     @PluginMethod
     public void isAvailable(PluginCall call) {
@@ -68,97 +72,16 @@ public class NativeSpeechPlugin extends Plugin {
         final long pauseSilenceMs = pauseSilenceMsObj != null && pauseSilenceMsObj > 0 ? pauseSilenceMsObj.longValue() : 0L;
 
         getActivity().runOnUiThread(() -> {
-            destroyRecognizerLocked();
+            destroyRecognizerLocked(true);
 
             activeSessionId += 1;
             final int mySessionId = activeSessionId;
             sessionFinished = false;
             stopRequested = false;
+            disconnectRetryCount = 0;
             latestPartial = "";
 
-            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(getContext());
-            speechRecognizer.setRecognitionListener(new RecognitionListener() {
-                @Override
-                public void onReadyForSpeech(Bundle params) {
-                    if (mySessionId != activeSessionId) return;
-                    notifyListeners("speechReady", new JSObject());
-                }
-
-                @Override
-                public void onBeginningOfSpeech() {}
-
-                @Override
-                public void onRmsChanged(float rmsdB) {}
-
-                @Override
-                public void onBufferReceived(byte[] buffer) {}
-
-                @Override
-                public void onEndOfSpeech() {}
-
-                @Override
-                public void onError(int error) {
-                    if (mySessionId != activeSessionId || sessionFinished) return;
-                    sessionFinished = true;
-
-                    if (stopRequested && !latestPartial.trim().isEmpty()
-                        && (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) {
-                        JSObject result = new JSObject();
-                        result.put("text", latestPartial.trim());
-                        result.put("isFinal", true);
-                        destroyRecognizerLocked();
-                        notifyListeners("speechResult", result);
-                        return;
-                    }
-
-                    destroyRecognizerLocked();
-                    JSObject err = new JSObject();
-                    err.put("code", mapErrorCode(error));
-                    err.put("message", mapErrorMessage(error, preferOffline));
-                    notifyListeners("speechError", err);
-                }
-
-                @Override
-                public void onResults(Bundle results) {
-                    if (mySessionId != activeSessionId || sessionFinished) return;
-                    sessionFinished = true;
-
-                    ArrayList<String> matches = results != null
-                        ? results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                        : null;
-                    String text = (matches != null && !matches.isEmpty() && matches.get(0) != null)
-                        ? matches.get(0).trim()
-                        : latestPartial.trim();
-
-                    destroyRecognizerLocked();
-                    JSObject result = new JSObject();
-                    result.put("text", text);
-                    result.put("isFinal", true);
-                    notifyListeners("speechResult", result);
-                }
-
-                @Override
-                public void onPartialResults(Bundle partialResults) {
-                    if (mySessionId != activeSessionId || sessionFinished) return;
-                    ArrayList<String> matches = partialResults != null
-                        ? partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                        : null;
-                    if (matches != null && !matches.isEmpty() && matches.get(0) != null) {
-                        String text = matches.get(0).trim();
-                        if (!text.isEmpty()) {
-                            latestPartial = text;
-                            JSObject partial = new JSObject();
-                            partial.put("text", text);
-                            notifyListeners("speechPartial", partial);
-                        }
-                    }
-                }
-
-                @Override
-                public void onEvent(int eventType, Bundle params) {}
-            });
-
-            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            final Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
             intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
             intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
@@ -177,15 +100,126 @@ public class NativeSpeechPlugin extends Plugin {
             }
 
             try {
-                speechRecognizer.startListening(intent);
+                startRecognizerSession(mySessionId, intent, preferOffline);
                 JSObject started = new JSObject();
                 started.put("listening", true);
                 call.resolve(started);
             } catch (Exception ex) {
-                destroyRecognizerLocked();
+                destroyRecognizerLocked(false);
                 call.reject("Could not start Android Speech Recognition: " + ex.getMessage());
             }
         });
+    }
+
+    private void startRecognizerSession(final int mySessionId, final Intent intent, final boolean preferOffline) {
+        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(getContext());
+        speechRecognizer.setRecognitionListener(new RecognitionListener() {
+            @Override
+            public void onReadyForSpeech(Bundle params) {
+                if (mySessionId != activeSessionId) return;
+                notifyListeners("speechReady", new JSObject());
+            }
+
+            @Override
+            public void onBeginningOfSpeech() {}
+
+            @Override
+            public void onRmsChanged(float rmsdB) {}
+
+            @Override
+            public void onBufferReceived(byte[] buffer) {}
+
+            @Override
+            public void onEndOfSpeech() {}
+
+            @Override
+            public void onError(int error) {
+                if (mySessionId != activeSessionId || sessionFinished) return;
+
+                boolean recoverablePartial = !latestPartial.trim().isEmpty()
+                    && (error == SpeechRecognizer.ERROR_NO_MATCH
+                        || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+                        || error == SpeechRecognizer.ERROR_SERVER_DISCONNECTED);
+
+                if (recoverablePartial) {
+                    sessionFinished = true;
+                    String text = latestPartial.trim();
+                    destroyRecognizerLocked(false);
+                    JSObject result = new JSObject();
+                    result.put("text", text);
+                    result.put("isFinal", true);
+                    notifyListeners("speechResult", result);
+                    return;
+                }
+
+                // Retry once on transient RecognitionService cold disconnect before failing.
+                if (error == SpeechRecognizer.ERROR_SERVER_DISCONNECTED && disconnectRetryCount < 1 && !stopRequested) {
+                    disconnectRetryCount += 1;
+                    destroyRecognizerLocked(false);
+                    mainHandler.postDelayed(() -> {
+                        if (mySessionId != activeSessionId || sessionFinished || getActivity() == null) return;
+                        try {
+                            startRecognizerSession(mySessionId, intent, preferOffline);
+                        } catch (Exception ex) {
+                            sessionFinished = true;
+                            destroyRecognizerLocked(false);
+                            JSObject err = new JSObject();
+                            err.put("code", "server_disconnected");
+                            err.put("message", mapErrorMessage(error, preferOffline));
+                            notifyListeners("speechError", err);
+                        }
+                    }, 250L);
+                    return;
+                }
+
+                sessionFinished = true;
+                destroyRecognizerLocked(false);
+                JSObject err = new JSObject();
+                err.put("code", mapErrorCode(error));
+                err.put("message", mapErrorMessage(error, preferOffline));
+                notifyListeners("speechError", err);
+            }
+
+            @Override
+            public void onResults(Bundle results) {
+                if (mySessionId != activeSessionId || sessionFinished) return;
+                sessionFinished = true;
+
+                ArrayList<String> matches = results != null
+                    ? results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    : null;
+                String text = (matches != null && !matches.isEmpty() && matches.get(0) != null)
+                    ? matches.get(0).trim()
+                    : latestPartial.trim();
+
+                destroyRecognizerLocked(false);
+                JSObject result = new JSObject();
+                result.put("text", text);
+                result.put("isFinal", true);
+                notifyListeners("speechResult", result);
+            }
+
+            @Override
+            public void onPartialResults(Bundle partialResults) {
+                if (mySessionId != activeSessionId || sessionFinished) return;
+                ArrayList<String> matches = partialResults != null
+                    ? partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    : null;
+                if (matches != null && !matches.isEmpty() && matches.get(0) != null) {
+                    String text = matches.get(0).trim();
+                    if (!text.isEmpty()) {
+                        latestPartial = text;
+                        JSObject partial = new JSObject();
+                        partial.put("text", text);
+                        notifyListeners("speechPartial", partial);
+                    }
+                }
+            }
+
+            @Override
+            public void onEvent(int eventType, Bundle params) {}
+        });
+        speechRecognizer.startListening(intent);
     }
 
     @PluginMethod
@@ -209,24 +243,27 @@ public class NativeSpeechPlugin extends Plugin {
             activeSessionId += 1;
             sessionFinished = true;
             latestPartial = "";
-            destroyRecognizerLocked();
+            destroyRecognizerLocked(true);
             call.resolve();
         });
     }
 
     @Override
     protected void handleOnDestroy() {
+        mainHandler.removeCallbacksAndMessages(null);
         if (getActivity() != null) {
-            getActivity().runOnUiThread(this::destroyRecognizerLocked);
+            getActivity().runOnUiThread(() -> destroyRecognizerLocked(true));
         }
         super.handleOnDestroy();
     }
 
-    private void destroyRecognizerLocked() {
+    private void destroyRecognizerLocked(boolean cancelBeforeDestroy) {
         if (speechRecognizer != null) {
-            try {
-                speechRecognizer.cancel();
-            } catch (Exception ignored) {}
+            if (cancelBeforeDestroy) {
+                try {
+                    speechRecognizer.cancel();
+                } catch (Exception ignored) {}
+            }
             try {
                 speechRecognizer.destroy();
             } catch (Exception ignored) {}
@@ -248,6 +285,8 @@ public class NativeSpeechPlugin extends Plugin {
                 return "audio_error";
             case SpeechRecognizer.ERROR_RECOGNIZER_BUSY:
                 return "busy";
+            case SpeechRecognizer.ERROR_SERVER_DISCONNECTED:
+                return "server_disconnected";
             default:
                 return "speech_error";
         }
@@ -269,6 +308,8 @@ public class NativeSpeechPlugin extends Plugin {
                 return "Speech recognition service is busy. Try again in a moment.";
             case SpeechRecognizer.ERROR_AUDIO:
                 return "Microphone audio capture failed.";
+            case SpeechRecognizer.ERROR_SERVER_DISCONNECTED:
+                return "Speech recognition service temporarily disconnected.";
             default:
                 return "Android Speech Recognition failed (code " + error + ").";
         }

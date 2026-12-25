@@ -242,8 +242,13 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
             triggerPauseStop(session);
           },
           onAutoResult: (text) => done(text),
-          onAutoError: (msg) => {
-            if (/no clear speech/i.test(msg)) {
+          onAutoError: (msg, code) => {
+            if (
+              code === 'no_speech' ||
+              code === 'server_disconnected' ||
+              code === 'busy' ||
+              /no clear speech|disconnected|busy/i.test(msg)
+            ) {
               done('');
             } else {
               fail(msg);
@@ -309,12 +314,14 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
     setSttError(null);
 
     try {
+      let emptyRecoveries = 0;
       while (liveLoopIdRef.current === loopId) {
         setLivePhase('listening');
         const spoken = await captureLiveTurn(loopId);
         if (liveLoopIdRef.current !== loopId) break;
 
         if (spoken.trim()) {
+          emptyRecoveries = 0;
           onChangeSourceText(spoken.trim());
           setLivePhase('translating');
           const translated = await onTranslateRef.current(spoken.trim());
@@ -327,6 +334,13 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
             await new Promise((r) => setTimeout(r, 350));
             if (liveLoopIdRef.current !== loopId) break;
           }
+        } else {
+          emptyRecoveries += 1;
+          if (emptyRecoveries >= 4) {
+            throw new Error('Speech recognition timed out or disconnected repeatedly.');
+          }
+          await new Promise((r) => setTimeout(r, 350));
+          if (liveLoopIdRef.current !== loopId) break;
         }
 
         setLivePhase('waiting');
@@ -335,6 +349,7 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
         const speechDetected = await waitForSpeechActivity({ signal: ac.signal });
         liveAbortRef.current = null;
         if (!speechDetected || liveLoopIdRef.current !== loopId) break;
+        emptyRecoveries = 0;
       }
     } catch (err) {
       if (liveLoopIdRef.current === loopId) {

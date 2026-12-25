@@ -122,4 +122,77 @@ describe('TranslatePane Live Conversation loop', () => {
     fireEvent.click(stopLiveBtn);
     expect(mocks.stopSpeaking).toHaveBeenCalled();
   });
+
+  it('recovers from transient server_disconnected errors without aborting Live Conversation', async () => {
+    let dictationTurn = 0;
+    let recoveredTurnStarted = false;
+
+    mocks.startUnifiedDictation.mockImplementation(async (opts) => {
+      dictationTurn += 1;
+      const turn = dictationTurn;
+      if (turn === 1) {
+        queueMicrotask(() =>
+          opts.onAutoError?.('Speech recognition service temporarily disconnected.', 'server_disconnected'),
+        );
+      } else {
+        recoveredTurnStarted = true;
+      }
+      return {
+        stop: async () => '',
+        cancel: () => undefined,
+      };
+    });
+
+    let waitCalls = 0;
+    mocks.waitForSpeechActivity.mockImplementation(async ({ signal }: { signal?: AbortSignal }) => {
+      waitCalls += 1;
+      if (waitCalls === 1) {
+        return true;
+      }
+      return new Promise<boolean>((resolve) => {
+        signal?.addEventListener('abort', () => resolve(false), { once: true });
+      });
+    });
+
+    render(
+      <TranslatePane
+        editorText=""
+        sourceText=""
+        onChangeSourceText={() => undefined}
+        sourceLang="he"
+        targetLang="en"
+        onChangeSourceLang={() => undefined}
+        onChangeTargetLang={() => undefined}
+        onSwapLanguages={() => undefined}
+        onTranslate={async () => 'Hello'}
+        isTranslating={false}
+        translatedText=""
+        alternatives={[]}
+        detectedSourceLang={null}
+        attribution={null}
+        translateError={null}
+        translateProviderId="gemini-translate"
+        offlineOnly={false}
+        onReplaceEditorText={() => undefined}
+        onOpenSettings={() => undefined}
+        uiStrings={getUiStrings('en')}
+        onTranscribeAudio={async () => ({ ok: true, text: '' })}
+      />,
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /^live$/i }));
+    });
+
+    await waitFor(
+      () => {
+        expect(mocks.waitForSpeechActivity).toHaveBeenCalledTimes(1);
+        expect(recoveredTurnStarted).toBe(true);
+      },
+      { timeout: 3000 },
+    );
+    expect(screen.queryByText(/disconnected/i)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /stop live/i }));
+  });
 });

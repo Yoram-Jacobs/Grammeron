@@ -484,7 +484,14 @@ export async function waitForSpeechActivity(options?: {
       if (finished) return;
       finished = true;
       cleanup();
-      resolve(detected);
+      if (!detected) {
+        resolve(false);
+        return;
+      }
+      // Allow Android AudioFlinger to finish releasing WebView AudioRecord before native SpeechRecognizer binds.
+      setTimeout(() => {
+        resolve(!options?.signal?.aborted);
+      }, 220);
     };
 
     const onAbort = () => finish(false);

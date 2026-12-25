@@ -49,7 +49,7 @@ export interface StartDictationOptions {
     payload: RecordedAudioPayload,
   ) => Promise<{ ok: boolean; text?: string; errorMessage?: string }>;
   onAutoResult?: (text: string) => void;
-  onAutoError?: (message: string) => void;
+  onAutoError?: (message: string, code?: string) => void;
   nativePlugin?: NativeSpeechPlugin;
   isAndroidNative?: boolean;
 }
@@ -134,7 +134,7 @@ async function startAndroidNativeDictation(
           rejectWait(new Error(msg));
         }
       } else {
-        options.onAutoError?.(msg);
+        options.onAutoError?.(msg, data?.code);
       }
     }),
   );
