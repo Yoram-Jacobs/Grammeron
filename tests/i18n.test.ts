@@ -55,6 +55,11 @@ describe('i18n connection test localization', () => {
       expect(t.translationHeading.trim().length).toBeGreaterThan(0);
       expect(t.fromLabel.trim().length).toBeGreaterThan(0);
       expect(t.toLabel.trim().length).toBeGreaterThan(0);
+      expect(t.liveConversation.trim().length).toBeGreaterThan(0);
+      expect(t.stopConversation.trim().length).toBeGreaterThan(0);
+      expect(t.listeningSpeech.trim().length).toBeGreaterThan(0);
+      expect(t.waitingSpeech.trim().length).toBeGreaterThan(0);
+      expect(t.readingTranslation.trim().length).toBeGreaterThan(0);
       expect(t.menuFile.trim().length).toBeGreaterThan(0);
       expect(t.menuEdit.trim().length).toBeGreaterThan(0);
       expect(t.menuView.trim().length).toBeGreaterThan(0);

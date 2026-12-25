@@ -64,6 +64,8 @@ public class NativeSpeechPlugin extends Plugin {
     private void beginRecognition(PluginCall call) {
         final String language = call.getString("language", "");
         final boolean preferOffline = Boolean.TRUE.equals(call.getBoolean("preferOffline", false));
+        final Integer pauseSilenceMsObj = call.getInt("pauseSilenceMs");
+        final long pauseSilenceMs = pauseSilenceMsObj != null && pauseSilenceMsObj > 0 ? pauseSilenceMsObj.longValue() : 0L;
 
         getActivity().runOnUiThread(() -> {
             destroyRecognizerLocked();
@@ -168,6 +170,10 @@ public class NativeSpeechPlugin extends Plugin {
             }
             if (preferOffline) {
                 intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
+            }
+            if (pauseSilenceMs > 0) {
+                intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, pauseSilenceMs);
+                intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, pauseSilenceMs);
             }
 
             try {

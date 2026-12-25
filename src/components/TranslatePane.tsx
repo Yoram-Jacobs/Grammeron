@@ -9,6 +9,7 @@ import {
   Globe2,
   Loader2,
   Mic,
+  Radio,
   Settings,
   ShieldCheck,
   Square,
@@ -29,6 +30,7 @@ import { type RecordedAudioPayload } from '../utils/audioRecorder';
 import {
   appendDictatedText,
   startUnifiedDictation,
+  waitForSpeechActivity,
   type ActiveDictationSession,
 } from '../utils/nativeDictation';
 import { copyToClipboard } from '../utils/clipboard';
@@ -52,7 +54,7 @@ export interface TranslatePaneProps {
   onChangeSourceLang: (code: string) => void;
   onChangeTargetLang: (code: string) => void;
   onSwapLanguages: () => void;
-  onTranslate: () => void;
+  onTranslate: (overrideText?: string) => Promise<string | null> | void;
   isTranslating: boolean;
   translatedText: string;
   alternatives: string[];
@@ -108,6 +110,10 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
   const [replacedNotice, setReplacedNotice] = useState(false);
   const [isDictating, setIsDictating] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
+  const [isLiveConversation, setIsLiveConversation] = useState(false);
+  const [livePhase, setLivePhase] = useState<
+    'listening' | 'translating' | 'speaking' | 'waiting' | null
+  >(null);
   const [speakingTarget, setSpeakingTarget] = useState<'source' | 'output' | null>(null);
   const [spokenState, setSpokenState] = useState<{
     target: 'source' | 'output';
@@ -117,24 +123,238 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
   const copyTimerRef = useRef<number | null>(null);
   const replaceTimerRef = useRef<number | null>(null);
   const recordingRef = useRef<ActiveDictationSession | null>(null);
+  const liveLoopIdRef = useRef(0);
+  const liveAbortRef = useRef<AbortController | null>(null);
+  const liveTurnReleaseRef = useRef<(() => void) | null>(null);
   const latestSourceTextRef = useRef(sourceText);
   latestSourceTextRef.current = sourceText;
+  const sourceLangRef = useRef(sourceLang);
+  sourceLangRef.current = sourceLang;
+  const targetLangRef = useRef(targetLang);
+  targetLangRef.current = targetLang;
+  const offlineOnlyRef = useRef(offlineOnly);
+  offlineOnlyRef.current = offlineOnly;
+  const requiredAudioFormatRef = useRef(requiredAudioFormat);
+  requiredAudioFormatRef.current = requiredAudioFormat;
+  const effectiveRateRef = useRef(effectiveRate);
+  effectiveRateRef.current = effectiveRate;
+  const onTranslateRef = useRef(onTranslate);
+  onTranslateRef.current = onTranslate;
+  const onSynthesizeSpeechRef = useRef(onSynthesizeSpeech);
+  onSynthesizeSpeechRef.current = onSynthesizeSpeech;
   const sourceTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const sourceBackdropRef = useRef<HTMLDivElement | null>(null);
   const outputTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const outputBackdropRef = useRef<HTMLDivElement | null>(null);
 
+  const stopLiveConversation = () => {
+    liveLoopIdRef.current += 1;
+    liveAbortRef.current?.abort();
+    liveAbortRef.current = null;
+    liveTurnReleaseRef.current?.();
+    liveTurnReleaseRef.current = null;
+    recordingRef.current?.cancel();
+    recordingRef.current = null;
+    void stopSpeaking();
+    setIsLiveConversation(false);
+    setLivePhase(null);
+    setIsDictating(false);
+    setIsTranscribing(false);
+    setSpeakingTarget(null);
+    setSpokenState(null);
+  };
+
   useEffect(() => {
     return () => {
       if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
       if (replaceTimerRef.current !== null) window.clearTimeout(replaceTimerRef.current);
+      liveLoopIdRef.current += 1;
+      liveAbortRef.current?.abort();
+      liveTurnReleaseRef.current?.();
       recordingRef.current?.cancel();
       void stopSpeaking();
     };
   }, []);
 
+  const captureLiveTurn = (loopId: number): Promise<string> =>
+    new Promise<string>(async (resolve, reject) => {
+      if (!onTranscribeAudio) {
+        reject(new Error('Speech dictation is unavailable.'));
+        return;
+      }
+
+      let settled = false;
+      let pausePending = false;
+      let session: ActiveDictationSession | null = null;
+
+      const done = (text: string) => {
+        if (settled) return;
+        settled = true;
+        liveTurnReleaseRef.current = null;
+        recordingRef.current = null;
+        setIsDictating(false);
+        setIsTranscribing(false);
+        resolve(text);
+      };
+
+      const fail = (message: string) => {
+        if (settled) return;
+        settled = true;
+        liveTurnReleaseRef.current = null;
+        recordingRef.current = null;
+        setIsDictating(false);
+        setIsTranscribing(false);
+        reject(new Error(message));
+      };
+
+      const triggerPauseStop = (activeSession: ActiveDictationSession) => {
+        if (settled || liveLoopIdRef.current !== loopId) return;
+        setIsDictating(false);
+        setIsTranscribing(true);
+        void activeSession
+          .stop()
+          .then(done)
+          .catch((err) => {
+            const msg = err instanceof Error ? err.message : 'Speech transcription failed.';
+            if (/no clear speech/i.test(msg)) {
+              done('');
+            } else {
+              fail(msg);
+            }
+          });
+      };
+
+      liveTurnReleaseRef.current = () => done('');
+
+      try {
+        session = await startUnifiedDictation({
+          language: sourceLangRef.current,
+          offlineOnly: offlineOnlyRef.current,
+          requiredAudioFormat: requiredAudioFormatRef.current,
+          pauseSilenceMs: 3000,
+          onTranscribeAudio,
+          onSpeechPause: () => {
+            if (settled || liveLoopIdRef.current !== loopId) return;
+            if (!session) {
+              pausePending = true;
+              return;
+            }
+            triggerPauseStop(session);
+          },
+          onAutoResult: (text) => done(text),
+          onAutoError: (msg) => {
+            if (/no clear speech/i.test(msg)) {
+              done('');
+            } else {
+              fail(msg);
+            }
+          },
+        });
+
+        if (liveLoopIdRef.current !== loopId) {
+          session.cancel();
+          done('');
+          return;
+        }
+        recordingRef.current = session;
+        setIsDictating(true);
+        if (pausePending && !settled) {
+          triggerPauseStop(session);
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Could not access microphone.';
+        fail(msg);
+      }
+    });
+
+  const speakTranslatedForLive = (translated: string, loopId: number): Promise<void> =>
+    new Promise<void>((resolve) => {
+      setSpeakingTarget('output');
+      setSpokenState(null);
+      void speakText({
+        text: translated,
+        language: targetLangRef.current,
+        rate: effectiveRateRef.current,
+        synthesizeCloud: onSynthesizeSpeechRef.current,
+        onWord: (range) => {
+          if (liveLoopIdRef.current !== loopId) return;
+          setSpokenState(range ? { target: 'output', range } : null);
+        },
+        onEnd: () => {
+          setSpeakingTarget((prev) => (prev === 'output' ? null : prev));
+          setSpokenState((prev) => (prev?.target === 'output' ? null : prev));
+          resolve();
+        },
+        onError: (msg) => {
+          setSpeakingTarget((prev) => (prev === 'output' ? null : prev));
+          setSpokenState((prev) => (prev?.target === 'output' ? null : prev));
+          if (liveLoopIdRef.current === loopId) {
+            setSttError(msg);
+          }
+          resolve();
+        },
+      });
+    });
+
+  const handleToggleLiveConversation = async () => {
+    if (!onTranscribeAudio) return;
+    if (isLiveConversation) {
+      stopLiveConversation();
+      return;
+    }
+
+    stopLiveConversation();
+    const loopId = ++liveLoopIdRef.current;
+    setIsLiveConversation(true);
+    setSttError(null);
+
+    try {
+      while (liveLoopIdRef.current === loopId) {
+        setLivePhase('listening');
+        const spoken = await captureLiveTurn(loopId);
+        if (liveLoopIdRef.current !== loopId) break;
+
+        if (spoken.trim()) {
+          onChangeSourceText(spoken.trim());
+          setLivePhase('translating');
+          const translated = await onTranslateRef.current(spoken.trim());
+          if (liveLoopIdRef.current !== loopId) break;
+
+          if (typeof translated === 'string' && translated.trim()) {
+            setLivePhase('speaking');
+            await speakTranslatedForLive(translated.trim(), loopId);
+            if (liveLoopIdRef.current !== loopId) break;
+            await new Promise((r) => setTimeout(r, 350));
+            if (liveLoopIdRef.current !== loopId) break;
+          }
+        }
+
+        setLivePhase('waiting');
+        const ac = new AbortController();
+        liveAbortRef.current = ac;
+        const speechDetected = await waitForSpeechActivity({ signal: ac.signal });
+        liveAbortRef.current = null;
+        if (!speechDetected || liveLoopIdRef.current !== loopId) break;
+      }
+    } catch (err) {
+      if (liveLoopIdRef.current === loopId) {
+        setSttError(err instanceof Error ? err.message : 'Live conversation stopped.');
+      }
+    } finally {
+      if (liveLoopIdRef.current === loopId) {
+        setIsLiveConversation(false);
+        setLivePhase(null);
+        setIsDictating(false);
+        setIsTranscribing(false);
+      }
+    }
+  };
+
   const handleToggleDictate = async () => {
     if (!onTranscribeAudio) return;
+    if (isLiveConversation) {
+      stopLiveConversation();
+    }
     setSttError(null);
 
     if (isDictating && recordingRef.current) {
@@ -274,11 +494,7 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
     };
     syncHeights();
     window.addEventListener('resize', syncHeights);
-    window.visualViewport?.addEventListener('resize', syncHeights);
-    return () => {
-      window.removeEventListener('resize', syncHeights);
-      window.visualViewport?.removeEventListener('resize', syncHeights);
-    };
+    return () => window.removeEventListener('resize', syncHeights);
   }, [sourceText, translatedText, isTranslating, translateError]);
   const providerMeta = {
     label: transDesc.shortLabel,
@@ -384,6 +600,18 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
         <ShieldCheck size={14} aria-hidden="true" />
         {sttError ? (
           <span className="stt-error-text">{sttError}</span>
+        ) : isLiveConversation && livePhase ? (
+          <span>
+            <strong>
+              {livePhase === 'listening'
+                ? t.listeningSpeech
+                : livePhase === 'translating'
+                  ? t.translating
+                  : livePhase === 'speaking'
+                    ? t.readingTranslation
+                    : t.waitingSpeech}
+            </strong>
+          </span>
         ) : !providerMeta.external && translateProviderId !== 'disabled' ? (
           <span>
             <strong>{t.localOnlyLabel}</strong> ({providerMeta.label}).
@@ -411,30 +639,51 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
             </label>
             <div className="ollama-action-group">
               {onTranscribeAudio && (
-                <button
-                  type="button"
-                  className={`btn btn-ghost btn-xs btn-dictate ${isDictating ? 'recording' : ''}`}
-                  onClick={() => void handleToggleDictate()}
-                  disabled={isTranscribing}
-                  aria-label={isDictating ? 'Stop translation dictation' : 'Dictate source text'}
-                >
-                  {isTranscribing ? (
-                    <>
-                      <Loader2 size={13} className="spin" aria-hidden="true" />
-                      <span>{t.transcribing}</span>
-                    </>
-                  ) : isDictating ? (
-                    <>
-                      <Square size={12} aria-hidden="true" />
-                      <span>{t.stop}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Mic size={13} aria-hidden="true" />
-                      <span>{t.dictate}</span>
-                    </>
-                  )}
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className={`btn btn-ghost btn-xs btn-dictate ${isDictating && !isLiveConversation ? 'recording' : ''}`}
+                    onClick={() => void handleToggleDictate()}
+                    disabled={isTranscribing || isLiveConversation}
+                    aria-label={isDictating ? 'Stop translation dictation' : 'Dictate source text'}
+                  >
+                    {isTranscribing && !isLiveConversation ? (
+                      <>
+                        <Loader2 size={13} className="spin" aria-hidden="true" />
+                        <span>{t.transcribing}</span>
+                      </>
+                    ) : isDictating && !isLiveConversation ? (
+                      <>
+                        <Square size={12} aria-hidden="true" />
+                        <span>{t.stop}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Mic size={13} aria-hidden="true" />
+                        <span>{t.dictate}</span>
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn btn-ghost btn-xs btn-live-conversation ${isLiveConversation ? 'active' : ''}`}
+                    onClick={() => void handleToggleLiveConversation()}
+                    aria-pressed={isLiveConversation}
+                    aria-label={isLiveConversation ? t.stopConversation : t.liveConversation}
+                  >
+                    {isLiveConversation ? (
+                      <>
+                        <Square size={12} aria-hidden="true" />
+                        <span>{t.stopConversation}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Radio size={13} aria-hidden="true" />
+                        <span>{t.liveConversation}</span>
+                      </>
+                    )}
+                  </button>
+                </>
               )}
               <div className="tts-control-group">
                 <button
@@ -484,7 +733,14 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
               <button
                 type="button"
                 className="btn btn-ghost btn-xs"
-                onClick={() => (onClear ? onClear() : onChangeSourceText(''))}
+                onClick={() => {
+                  if (isLiveConversation) stopLiveConversation();
+                  if (onClear) {
+                    onClear();
+                  } else {
+                    onChangeSourceText('');
+                  }
+                }}
                 disabled={!sourceText && !translatedText && !translateError}
                 title={t.clear}
               >
@@ -522,6 +778,7 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
               ref={sourceTextareaRef}
               id="translate-source-input"
               aria-label="Translation source text"
+              rows={2}
               className="translate-textarea"
               dir={sourcePresentation.dir}
               lang={sourcePresentation.lang}
@@ -540,8 +797,8 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
             <span>{sourceText.length.toLocaleString()} {t.charactersLabel}</span>
             <button
               type="button"
-              className="btn btn-primary"
-              onClick={onTranslate}
+              className="btn btn-primary translate-submit-btn"
+              onClick={() => void onTranslate()}
               disabled={isTranslating}
             >
               {isTranslating ? (
@@ -679,6 +936,7 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
               <textarea
                 ref={outputTextareaRef}
                 aria-label="Translated output"
+                rows={2}
                 className="translate-textarea translate-output"
                 dir={outputPresentation.dir}
                 lang={outputPresentation.lang}

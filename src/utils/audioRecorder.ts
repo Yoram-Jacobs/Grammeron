@@ -250,6 +250,9 @@ function selectPreferredRecorderMime(): string | undefined {
 
 export async function startMicrophoneRecording(options?: {
   format?: RequiredAudioFormat;
+  pauseSilenceMs?: number;
+  onSpeechDetected?: () => void;
+  onSpeechPause?: () => void;
 }): Promise<ActiveAudioRecording> {
   const captureFormat = options?.format ?? 'both';
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
@@ -270,6 +273,70 @@ export async function startMicrophoneRecording(options?: {
     : new MediaRecorder(stream);
   const chunks: Blob[] = [];
   let cancelled = false;
+  let vadInterval: ReturnType<typeof setInterval> | null = null;
+  let vadAudioCtx: AudioContext | null = null;
+
+  const stopVad = () => {
+    if (vadInterval !== null) {
+      clearInterval(vadInterval);
+      vadInterval = null;
+    }
+    if (vadAudioCtx) {
+      void vadAudioCtx.close().catch(() => undefined);
+      vadAudioCtx = null;
+    }
+  };
+
+  if (options?.pauseSilenceMs && options.pauseSilenceMs > 0) {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (AudioCtx) {
+      try {
+        const ctx = new AudioCtx();
+        vadAudioCtx = ctx;
+        const source = ctx.createMediaStreamSource(stream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 1024;
+        source.connect(analyser);
+        const samples = new Float32Array(analyser.fftSize);
+        let baselineFloor = 0.005;
+        let warmSamples = 0;
+        let hasSpoken = false;
+        let lastSpeechAt = Date.now();
+        let pauseFired = false;
+
+        vadInterval = setInterval(() => {
+          if (cancelled || pauseFired) return;
+          analyser.getFloatTimeDomainData(samples);
+          let sumSq = 0;
+          for (let i = 0; i < samples.length; i += 1) {
+            sumSq += samples[i] * samples[i];
+          }
+          const rms = Math.sqrt(sumSq / samples.length);
+          if (warmSamples < 3) {
+            baselineFloor = warmSamples === 0 ? rms : (baselineFloor + rms) / 2;
+            warmSamples += 1;
+            return;
+          }
+          const threshold = Math.max(0.016, Math.min(0.08, baselineFloor * 2.5));
+          if (rms >= threshold) {
+            if (!hasSpoken) {
+              hasSpoken = true;
+              options.onSpeechDetected?.();
+            }
+            lastSpeechAt = Date.now();
+          } else if (hasSpoken && Date.now() - lastSpeechAt >= options.pauseSilenceMs!) {
+            pauseFired = true;
+            stopVad();
+            options.onSpeechPause?.();
+          }
+        }, 100);
+      } catch {
+        // Proceed without client-side VAD if AudioContext creation fails.
+      }
+    }
+  }
 
   recorder.ondataavailable = (event) => {
     if (event.data && event.data.size > 0) {
@@ -280,6 +347,7 @@ export async function startMicrophoneRecording(options?: {
   recorder.start(250);
 
   const stopTracks = () => {
+    stopVad();
     for (const track of stream.getTracks()) {
       track.stop();
     }
@@ -355,4 +423,98 @@ export async function startMicrophoneRecording(options?: {
       stopTracks();
     },
   };
+}
+
+/**
+ * Monitors the microphone quietly with Web Audio RMS energy detection and
+ * resolves `true` once sustained speech onset is detected (or `false` if aborted).
+ */
+export async function waitForSpeechActivity(options?: {
+  signal?: AbortSignal;
+  threshold?: number;
+  sustainFrames?: number;
+}): Promise<boolean> {
+  if (options?.signal?.aborted) return false;
+  if (!navigator.mediaDevices?.getUserMedia) return false;
+
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) return false;
+
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: {
+      channelCount: { ideal: 1 },
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+    },
+  });
+
+  if (options?.signal?.aborted) {
+    for (const track of stream.getTracks()) track.stop();
+    return false;
+  }
+
+  const ctx = new AudioCtx();
+  const source = ctx.createMediaStreamSource(stream);
+  const analyser = ctx.createAnalyser();
+  analyser.fftSize = 1024;
+  source.connect(analyser);
+  const buf = new Float32Array(analyser.fftSize);
+  const requiredFrames = options?.sustainFrames ?? 2;
+  const floorMin = options?.threshold ?? 0.018;
+
+  return new Promise<boolean>((resolve) => {
+    let finished = false;
+    let warmFrames = 0;
+    let ambientFloor = 0.005;
+    let consecutiveSpeechFrames = 0;
+
+    const cleanup = () => {
+      if (pollTimer !== null) clearInterval(pollTimer);
+      options?.signal?.removeEventListener('abort', onAbort);
+      for (const track of stream.getTracks()) {
+        track.stop();
+      }
+      void ctx.close().catch(() => undefined);
+    };
+
+    const finish = (detected: boolean) => {
+      if (finished) return;
+      finished = true;
+      cleanup();
+      resolve(detected);
+    };
+
+    const onAbort = () => finish(false);
+    options?.signal?.addEventListener('abort', onAbort, { once: true });
+
+    const pollTimer = setInterval(() => {
+      if (finished) return;
+      analyser.getFloatTimeDomainData(buf);
+      let sumSq = 0;
+      for (let i = 0; i < buf.length; i += 1) {
+        sumSq += buf[i] * buf[i];
+      }
+      const rms = Math.sqrt(sumSq / buf.length);
+
+      if (warmFrames < 3) {
+        ambientFloor = warmFrames === 0 ? rms : (ambientFloor + rms) / 2;
+        warmFrames += 1;
+        return;
+      }
+
+      const gate = Math.max(floorMin, Math.min(0.09, ambientFloor * 2.6));
+      if (rms >= gate) {
+        consecutiveSpeechFrames += 1;
+        if (consecutiveSpeechFrames >= requiredFrames) {
+          finish(true);
+        }
+      } else {
+        consecutiveSpeechFrames = 0;
+        ambientFloor = ambientFloor * 0.9 + rms * 0.1;
+      }
+    }, 80);
+  });
 }

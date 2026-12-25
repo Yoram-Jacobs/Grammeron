@@ -195,7 +195,6 @@ textarea:focus-visible {
   min-width: 0;
   height: 100%;
   min-height: 100vh;
-  min-height: 100dvh;
 }
 
 /* Header */
@@ -204,7 +203,7 @@ textarea:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: calc(12px + env(safe-area-inset-top, 0px)) max(20px, env(safe-area-inset-right, 0px)) 12px max(20px, env(safe-area-inset-left, 0px));
+  padding: 12px 20px;
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border-color);
   flex-wrap: wrap;
@@ -417,7 +416,7 @@ textarea:focus-visible {
   max-width: 100%;
   min-width: 0;
   min-height: 0;
-  padding: 16px max(20px, env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px));
+  padding: 16px 20px;
   display: flex;
 }
 
@@ -430,13 +429,6 @@ textarea:focus-visible {
   display: grid;
   grid-template-columns: minmax(0, 1.45fr) minmax(320px, 1fr);
   gap: 16px;
-}
-
-@media (max-width: 1120px) and (min-width: 941px) {
-  .write-layout {
-    grid-template-columns: minmax(0, 1.3fr) minmax(290px, 1fr);
-    gap: 12px;
-  }
 }
 
 @media (max-width: 940px) {
@@ -1404,7 +1396,7 @@ textarea:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: calc(16px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  padding: 20px;
   z-index: 50;
 }
 
@@ -1416,7 +1408,6 @@ textarea:focus-visible {
   width: 100%;
   max-width: 680px;
   max-height: 90vh;
-  max-height: calc(100dvh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1718,6 +1709,12 @@ textarea:focus-visible {
   border-color: #c7d2fe;
 }
 
+.btn-live-conversation.active {
+  background: #ecfdf5;
+  color: #047857;
+  border-color: #6ee7b7;
+}
+
 .stt-error-text {
   color: var(--danger);
   font-weight: 600;
@@ -1993,22 +1990,20 @@ textarea:focus-visible {
   }
 
   .pane-toolbar .btn {
-    padding: 6px 8px;
-    font-size: 12px;
+    padding: 6px 10px;
   }
 
   .toolbar-group {
     width: 100%;
-    gap: 4px 6px;
+    gap: 6px;
   }
 
   .toolbar-group .inline-field {
-    flex: 1 1 148px;
+    flex: 1 1 130px;
   }
 
   .toolbar-group .select-control {
     width: 100%;
-    padding: 0 8px;
   }
 
   .toolbar-group .tts-control-group .tts-rate-select {
@@ -2042,13 +2037,18 @@ textarea:focus-visible {
   }
 
   .editor-surface {
-    min-height: clamp(240px, 36dvh, 320px);
+    font-size: 16px;
+    min-height: calc(3.3em + 28px);
   }
 
   .editor-textarea,
   .editor-backdrop {
     padding: 14px;
     font-size: 16px;
+  }
+
+  .translate-pane {
+    padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
   }
 
   .translate-grid {
@@ -2061,7 +2061,25 @@ textarea:focus-visible {
   }
 
   .translate-surface {
-    min-height: clamp(200px, 30dvh, 280px);
+    font-size: 16px;
+    min-height: calc(3.3em + 24px);
+  }
+
+  .translate-box .translate-state {
+    min-height: calc(3.3em + 24px);
+    margin: 8px 10px;
+    padding: 14px 10px;
+  }
+
+  .translate-submit-btn {
+    position: fixed;
+    inset-inline-end: max(16px, env(safe-area-inset-right, 0px));
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    z-index: 40;
+    border-radius: 999px;
+    padding: 12px 20px;
+    min-height: 46px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.28);
   }
 
   .translate-textarea,
@@ -2078,43 +2096,5 @@ textarea:focus-visible {
     max-height: 92vh;
     max-height: calc(100dvh - 20px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
     border-radius: var(--radius-md);
-  }
-
-  .hover-suggestion-popover {
-    max-width: calc(100% - 16px);
-  }
-}
-
-/* iPhone & iPad touch ergonomics (all orientations and iPad screen sizes) */
-@media (pointer: coarse) {
-  button,
-  select,
-  input,
-  textarea {
-    -webkit-tap-highlight-color: transparent;
-  }
-
-  .btn,
-  .mode-tab,
-  .filter-chip,
-  .replacement-pill,
-  .ui-lang-option {
-    touch-action: manipulation;
-  }
-
-  .btn {
-    min-height: 36px;
-  }
-
-  .btn-xs {
-    min-height: 32px;
-  }
-
-  .select-control,
-  .text-input,
-  .editor-textarea,
-  .translate-textarea,
-  .tts-control-group .tts-rate-select.tts-rate-compact {
-    font-size: 16px;
   }
 }

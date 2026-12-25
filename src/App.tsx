@@ -13,7 +13,7 @@ import {
   type UiLanguageCode,
 } from './shared/i18n';
 import { DEFAULT_CHECK_LANGUAGES, supportsAutoDetectTranslation } from './shared/languages';
-import { resolveSttCapability } from './shared/providerRegistry';
+import { isProviderSelectionExternal, resolveSttCapability } from './shared/providerRegistry';
 import {
   applyAllOpenReplacements,
   applyIssueReplacement,
@@ -75,6 +75,9 @@ export const App: React.FC<AppProps> = ({ bridge: injectedBridge, initialText = 
   const [isTranslating, setIsTranslating] = useState(false);
   const [translateError, setTranslateError] = useState<ProviderError | null>(null);
   const translateRequestIdRef = useRef(0);
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const lastTranslatedSignatureRef = useRef<string>('');
 
   useEffect(() => {
     let active = true;
@@ -394,46 +397,98 @@ export const App: React.FC<AppProps> = ({ bridge: injectedBridge, initialText = 
     setTranslateError(null);
   }, [settings.translateSourceLang, settings.translateTargetLang, translatedText, bridge]);
 
-  const handleTranslate = useCallback(async () => {
-    const requestId = ++translateRequestIdRef.current;
-    setIsTranslating(true);
-    setTranslateError(null);
+  const handleTranslate = useCallback(
+    async (overrideText?: string): Promise<string | null> => {
+      const effectiveSettings = settingsRef.current;
+      const sourceToTranslate = typeof overrideText === 'string' ? overrideText : translateSourceText;
+      const signature = `${sourceToTranslate}::${effectiveSettings.translateSourceLang}::${effectiveSettings.translateTargetLang}::${effectiveSettings.translateProvider}`;
+      lastTranslatedSignatureRef.current = signature;
 
-    try {
-      const res = await bridge.translateText({
-        text: translateSourceText,
-        sourceLang: settings.translateSourceLang,
-        targetLang: settings.translateTargetLang,
-        settings,
-      });
-      if (requestId !== translateRequestIdRef.current) return;
+      const requestId = ++translateRequestIdRef.current;
+      setIsTranslating(true);
+      setTranslateError(null);
 
-      if (!res.ok) {
-        setTranslateError(
-          res.error ?? {
-            code: 'provider_error',
-            message: 'Translation failed.',
-          },
-        );
-        return;
+      try {
+        const res = await bridge.translateText({
+          text: sourceToTranslate,
+          sourceLang: effectiveSettings.translateSourceLang,
+          targetLang: effectiveSettings.translateTargetLang,
+          settings: effectiveSettings,
+        });
+        if (requestId !== translateRequestIdRef.current) return null;
+
+        if (!res.ok) {
+          setTranslateError(
+            res.error ?? {
+              code: 'provider_error',
+              message: 'Translation failed.',
+            },
+          );
+          return null;
+        }
+
+        const outText = res.translatedText ?? '';
+        setTranslatedText(outText);
+        setTranslateAlternatives(res.alternatives ?? []);
+        setDetectedTranslateSourceLang(res.detectedSourceLang ?? null);
+        setTranslateAttribution(res.attribution ?? null);
+        return outText;
+      } catch (err) {
+        if (requestId !== translateRequestIdRef.current) return null;
+        setTranslateError({
+          code: 'provider_error',
+          message: err instanceof Error ? err.message : 'Unexpected translation error.',
+        });
+        return null;
+      } finally {
+        if (requestId === translateRequestIdRef.current) {
+          setIsTranslating(false);
+        }
       }
+    },
+    [bridge, translateSourceText],
+  );
 
-      setTranslatedText(res.translatedText ?? '');
-      setTranslateAlternatives(res.alternatives ?? []);
-      setDetectedTranslateSourceLang(res.detectedSourceLang ?? null);
-      setTranslateAttribution(res.attribution ?? null);
-    } catch (err) {
-      if (requestId !== translateRequestIdRef.current) return;
-      setTranslateError({
-        code: 'provider_error',
-        message: err instanceof Error ? err.message : 'Unexpected translation error.',
-      });
-    } finally {
-      if (requestId === translateRequestIdRef.current) {
-        setIsTranslating(false);
-      }
+  // Translate while typing (debounced) whenever Translate tab has valid non-empty source text.
+  useEffect(() => {
+    if (activeTab !== 'translate') return;
+
+    if (!translateSourceText.trim()) {
+      translateRequestIdRef.current += 1;
+      lastTranslatedSignatureRef.current = '';
+      setIsTranslating(false);
+      setTranslatedText('');
+      setTranslateAlternatives([]);
+      setDetectedTranslateSourceLang(null);
+      setTranslateAttribution(null);
+      setTranslateError(null);
+      return;
     }
-  }, [bridge, translateSourceText, settings]);
+
+    if (
+      settings.translateProvider === 'disabled' ||
+      (settings.offlineOnly && isProviderSelectionExternal('translate', settings)) ||
+      settings.translateSourceLang.toLowerCase() === settings.translateTargetLang.toLowerCase()
+    ) {
+      return;
+    }
+
+    const signature = `${translateSourceText}::${settings.translateSourceLang}::${settings.translateTargetLang}::${settings.translateProvider}`;
+    if (signature === lastTranslatedSignatureRef.current) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      void handleTranslate(translateSourceText);
+    }, 550);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    activeTab,
+    translateSourceText,
+    settings,
+    handleTranslate,
+  ]);
 
   const handleReplaceEditorFromTranslation = useCallback(
     (newText: string) => {
@@ -449,6 +504,7 @@ export const App: React.FC<AppProps> = ({ bridge: injectedBridge, initialText = 
 
   const handleClearTranslation = useCallback(() => {
     translateRequestIdRef.current += 1;
+    lastTranslatedSignatureRef.current = '';
     setIsTranslating(false);
     setTranslateSourceText('');
     setTranslatedText('');

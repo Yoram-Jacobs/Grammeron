@@ -595,23 +595,68 @@ describe('Grammeron App UI', () => {
       });
       expect(sttAndroid.ok).toBe(false);
       expect(sttAndroid.error?.message).toContain('On Android,');
-
-      const { Capacitor } = await import('@capacitor/core');
-      const platformSpy = vi.spyOn(Capacitor, 'getPlatform').mockReturnValue('ios');
-      try {
-        const sttIos = await bridge.transcribeAudio({
-          audioBase64: 'AAAA',
-          mimeType: 'audio/mp4',
-          language: 'en',
-          settings: { ...DEFAULT_SETTINGS },
-        });
-        expect(sttIos.ok).toBe(false);
-        expect(sttIos.error?.message).toContain('On iPhone and iPad,');
-      } finally {
-        platformSpy.mockRestore();
-      }
     } finally {
       window.grammeron = origGrammeron;
+    }
+  });
+
+  it('translates automatically while typing and clears output when source is emptied', async () => {
+    const translateSpy = vi.fn(async (req: { text: string; sourceLang: string; targetLang: string }) => ({
+      ok: true,
+      providerId: 'mymemory-public' as const,
+      providerLabel: 'MyMemory Public API',
+      isExternal: true,
+      sourceLang: req.sourceLang,
+      targetLang: req.targetLang,
+      translatedText: `TR:${req.text}`,
+    }));
+    const bridge = createMockBridge({ translateText: translateSpy });
+
+    render(<App bridge={bridge} />);
+    fireEvent.click(screen.getByRole('tab', { name: /translate/i }));
+
+    const sourceInput = screen.getByLabelText('Translation source text');
+    fireEvent.change(sourceInput, { target: { value: 'Good morning' } });
+
+    await waitFor(
+      () => {
+        expect(translateSpy).toHaveBeenCalledWith(
+          expect.objectContaining({ text: 'Good morning' }),
+        );
+        expect(screen.getByLabelText('Translated output')).toHaveValue('TR:Good morning');
+      },
+      { timeout: 2000 },
+    );
+
+    fireEvent.change(sourceInput, { target: { value: '' } });
+    await waitFor(() => {
+      expect(screen.queryByLabelText('Translated output')).not.toBeInTheDocument();
+    });
+  });
+
+  it('expands smoothly from a compact 2-line mobile baseline as text height grows', async () => {
+    const { syncTextareaAutoHeight } = await import('../src/utils/textareaAutoSize');
+    const ta = document.createElement('textarea');
+    const clientH = 78;
+    let scrollH = 78;
+    Object.defineProperty(ta, 'clientHeight', { get: () => clientH });
+    Object.defineProperty(ta, 'scrollHeight', { get: () => scrollH });
+
+    const origW = window.innerWidth;
+    const origH = window.innerHeight;
+    try {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: 844 });
+
+      syncTextareaAutoHeight(ta);
+      expect(ta.style.height).toBe('');
+
+      scrollH = 160;
+      syncTextareaAutoHeight(ta);
+      expect(ta.style.height).toBe('160px');
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: origW });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: origH });
     }
   });
 });

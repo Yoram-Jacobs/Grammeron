@@ -253,4 +253,55 @@ describe('stt & capability routing', () => {
     expect(stopSpy).toHaveBeenCalledTimes(1);
     expect(transcript).toBe('שלום עולם');
   });
+
+  it('triggers onSpeechPause after 3 seconds of silence following Android speechPartial', async () => {
+    vi.useFakeTimers();
+    try {
+      const listeners: Record<string, (data: unknown) => void> = {};
+      const pauseSpy = vi.fn();
+      let startOpts: { pauseSilenceMs?: number } | undefined;
+
+      const mockPlugin: NativeSpeechPlugin = {
+        isAvailable: vi.fn(async () => ({ available: true })),
+        startListening: vi.fn(async (opts) => {
+          startOpts = opts;
+          return { listening: true };
+        }),
+        stopListening: vi.fn(async () => {
+          listeners.speechResult?.({ text: 'Hello pause', isFinal: true });
+        }),
+        cancelListening: vi.fn(async () => undefined),
+        addListener: vi.fn(async (eventName: string, fn: (data: unknown) => void) => {
+          listeners[eventName] = fn;
+          return { remove: async () => undefined };
+        }) as unknown as NativeSpeechPlugin['addListener'],
+      };
+
+      const session = await startUnifiedDictation({
+        language: 'en-US',
+        offlineOnly: false,
+        pauseSilenceMs: 3000,
+        onSpeechPause: pauseSpy,
+        onTranscribeAudio: vi.fn(async () => ({ ok: true, text: '' })),
+        nativePlugin: mockPlugin,
+        isAndroidNative: true,
+      });
+
+      expect(startOpts?.pauseSilenceMs).toBe(3000);
+      listeners.speechPartial?.({ text: 'Hello' });
+      vi.advanceTimersByTime(2500);
+      expect(pauseSpy).not.toHaveBeenCalled();
+
+      // New speech resets the 3s silence window
+      listeners.speechPartial?.({ text: 'Hello pause' });
+      vi.advanceTimersByTime(2500);
+      expect(pauseSpy).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(550);
+      expect(pauseSpy).toHaveBeenCalledTimes(1);
+      session.cancel();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

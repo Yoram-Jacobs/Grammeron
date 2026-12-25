@@ -1,14 +1,21 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import {
   startMicrophoneRecording,
+  waitForSpeechActivity,
   type ActiveAudioRecording,
   type RecordedAudioPayload,
 } from './audioRecorder';
 import { resolveSpeechBcp47Tag } from './textToSpeech';
 
+export { waitForSpeechActivity };
+
 export interface NativeSpeechPlugin {
   isAvailable(): Promise<{ available: boolean }>;
-  startListening(options: { language?: string; preferOffline?: boolean }): Promise<{ listening: boolean }>;
+  startListening(options: {
+    language?: string;
+    preferOffline?: boolean;
+    pauseSilenceMs?: number;
+  }): Promise<{ listening: boolean }>;
   stopListening(): Promise<void>;
   cancelListening(): Promise<void>;
   addListener(
@@ -36,6 +43,8 @@ export interface StartDictationOptions {
   language: string;
   offlineOnly: boolean;
   requiredAudioFormat?: 'encoded' | 'pcm16k' | 'both';
+  pauseSilenceMs?: number;
+  onSpeechPause?: () => void;
   onTranscribeAudio: (
     payload: RecordedAudioPayload,
   ) => Promise<{ ok: boolean; text?: string; errorMessage?: string }>;
@@ -53,9 +62,29 @@ async function startAndroidNativeDictation(
   let settled = false;
   let manualStopRequested = false;
   let latestPartial = '';
+  let pauseTimer: ReturnType<typeof setTimeout> | null = null;
   const listeners: PluginListenerHandle[] = [];
 
+  const clearPauseTimer = () => {
+    if (pauseTimer !== null) {
+      clearTimeout(pauseTimer);
+      pauseTimer = null;
+    }
+  };
+
+  const resetPauseTimer = () => {
+    clearPauseTimer();
+    if (options.pauseSilenceMs && options.pauseSilenceMs > 0 && !settled && !manualStopRequested) {
+      pauseTimer = setTimeout(() => {
+        if (!settled && !manualStopRequested) {
+          options.onSpeechPause?.();
+        }
+      }, options.pauseSilenceMs);
+    }
+  };
+
   const cleanupListeners = async () => {
+    clearPauseTimer();
     while (listeners.length > 0) {
       const handle = listeners.pop();
       await handle?.remove().catch(() => undefined);
@@ -73,6 +102,7 @@ async function startAndroidNativeDictation(
     await plugin.addListener('speechPartial', (data) => {
       if (data?.text?.trim()) {
         latestPartial = data.text.trim();
+        resetPauseTimer();
       }
     }),
   );
@@ -113,6 +143,9 @@ async function startAndroidNativeDictation(
     await plugin.startListening({
       language: bcp47 ?? '',
       preferOffline: options.offlineOnly,
+      ...(options.pauseSilenceMs && options.pauseSilenceMs > 0
+        ? { pauseSilenceMs: options.pauseSilenceMs }
+        : {}),
     });
   } catch (err) {
     settled = true;
@@ -122,6 +155,7 @@ async function startAndroidNativeDictation(
 
   return {
     stop: async () => {
+      clearPauseTimer();
       if (settled) {
         return latestPartial;
       }
@@ -191,6 +225,8 @@ export async function startUnifiedDictation(
 
   const active: ActiveAudioRecording = await startMicrophoneRecording({
     format: options.requiredAudioFormat,
+    pauseSilenceMs: options.pauseSilenceMs,
+    onSpeechPause: options.onSpeechPause,
   });
 
   return {

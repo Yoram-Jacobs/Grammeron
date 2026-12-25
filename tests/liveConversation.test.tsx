@@ -1,0 +1,125 @@
+// @vitest-environment jsdom
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  startUnifiedDictation: vi.fn(),
+  waitForSpeechActivity: vi.fn(),
+  speakText: vi.fn(),
+  stopSpeaking: vi.fn(async () => undefined),
+}));
+
+vi.mock('../src/utils/nativeDictation', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/utils/nativeDictation')>();
+  return {
+    ...actual,
+    startUnifiedDictation: mocks.startUnifiedDictation,
+    waitForSpeechActivity: mocks.waitForSpeechActivity,
+  };
+});
+
+vi.mock('../src/utils/textToSpeech', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/utils/textToSpeech')>();
+  return {
+    ...actual,
+    speakText: mocks.speakText,
+    stopSpeaking: mocks.stopSpeaking,
+  };
+});
+
+import { TranslatePane } from '../src/components/TranslatePane';
+import { getUiStrings } from '../src/shared/i18n';
+
+describe('TranslatePane Live Conversation loop', () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('stops dictation after >3s pause, translates, reads aloud, and auto-resumes dictation on speech', async () => {
+    let dictationTurn = 0;
+    let secondTurnStarted = false;
+
+    mocks.startUnifiedDictation.mockImplementation(async (opts) => {
+      dictationTurn += 1;
+      const currentTurn = dictationTurn;
+      if (currentTurn === 1) {
+        queueMicrotask(() => opts.onSpeechPause?.());
+      } else {
+        secondTurnStarted = true;
+      }
+      return {
+        stop: async () => (currentTurn === 1 ? 'Hello friend' : ''),
+        cancel: () => undefined,
+      };
+    });
+
+    mocks.speakText.mockImplementation(async (opts) => {
+      queueMicrotask(() => opts.onEnd?.());
+    });
+
+    let waitCalls = 0;
+    mocks.waitForSpeechActivity.mockImplementation(async ({ signal }: { signal?: AbortSignal }) => {
+      waitCalls += 1;
+      if (waitCalls === 1) {
+        return true;
+      }
+      return new Promise<boolean>((resolve) => {
+        signal?.addEventListener('abort', () => resolve(false), { once: true });
+      });
+    });
+
+    const onChangeSourceText = vi.fn();
+    const onTranslate = vi.fn(async () => 'Hola amigo');
+
+    render(
+      <TranslatePane
+        editorText=""
+        sourceText=""
+        onChangeSourceText={onChangeSourceText}
+        sourceLang="en"
+        targetLang="es"
+        onChangeSourceLang={() => undefined}
+        onChangeTargetLang={() => undefined}
+        onSwapLanguages={() => undefined}
+        onTranslate={onTranslate}
+        isTranslating={false}
+        translatedText=""
+        alternatives={[]}
+        detectedSourceLang={null}
+        attribution={null}
+        translateError={null}
+        translateProviderId="mymemory-public"
+        offlineOnly={false}
+        onReplaceEditorText={() => undefined}
+        onOpenSettings={() => undefined}
+        uiStrings={getUiStrings('en')}
+        onTranscribeAudio={async () => ({ ok: true, text: 'Hello friend' })}
+      />,
+    );
+
+    const liveBtn = screen.getByRole('button', { name: /^live$/i });
+    await act(async () => {
+      fireEvent.click(liveBtn);
+    });
+
+    await waitFor(
+      () => {
+        expect(onChangeSourceText).toHaveBeenCalledWith('Hello friend');
+        expect(onTranslate).toHaveBeenCalledWith('Hello friend');
+        expect(mocks.speakText).toHaveBeenCalledWith(
+          expect.objectContaining({
+            text: 'Hola amigo',
+            language: 'es',
+          }),
+        );
+        expect(mocks.waitForSpeechActivity).toHaveBeenCalledTimes(1);
+        expect(secondTurnStarted).toBe(true);
+      },
+      { timeout: 3000 },
+    );
+
+    const stopLiveBtn = screen.getByRole('button', { name: /stop live/i });
+    fireEvent.click(stopLiveBtn);
+    expect(mocks.stopSpeaking).toHaveBeenCalled();
+  });
+});
