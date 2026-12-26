@@ -17,6 +17,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { getUiStrings, type UiStrings } from '../shared/i18n';
+import { resolveLiveConversationDirection } from '../shared/languageDetection';
 import {
   resolveTextPresentation,
   supportsAutoDetectTranslation,
@@ -53,8 +54,12 @@ export interface TranslatePaneProps {
   targetLang: string;
   onChangeSourceLang: (code: string) => void;
   onChangeTargetLang: (code: string) => void;
+  onChangeLanguagePair?: (sourceLang: string, targetLang: string) => void;
   onSwapLanguages: () => void;
-  onTranslate: (overrideText?: string) => Promise<string | null> | void;
+  onTranslate: (
+    overrideText?: string,
+    overrideLangs?: { sourceLang?: string; targetLang?: string },
+  ) => Promise<string | null> | void;
   isTranslating: boolean;
   translatedText: string;
   alternatives: string[];
@@ -70,6 +75,7 @@ export interface TranslatePaneProps {
   requiredAudioFormat?: 'encoded' | 'pcm16k' | 'both';
   onTranscribeAudio?: (
     payload: RecordedAudioPayload,
+    options?: { language?: string },
   ) => Promise<{ ok: boolean; text?: string; errorMessage?: string }>;
   onSynthesizeSpeech?: CloudTtsSynthesizer;
   ttsRate?: number;
@@ -84,6 +90,7 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
   targetLang,
   onChangeSourceLang,
   onChangeTargetLang,
+  onChangeLanguagePair,
   onSwapLanguages,
   onTranslate,
   isTranslating,
@@ -129,9 +136,16 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
   const latestSourceTextRef = useRef(sourceText);
   latestSourceTextRef.current = sourceText;
   const sourceLangRef = useRef(sourceLang);
-  sourceLangRef.current = sourceLang;
   const targetLangRef = useRef(targetLang);
-  targetLangRef.current = targetLang;
+  const prevPropsLangsRef = useRef({ sourceLang, targetLang });
+  if (
+    prevPropsLangsRef.current.sourceLang !== sourceLang ||
+    prevPropsLangsRef.current.targetLang !== targetLang
+  ) {
+    prevPropsLangsRef.current = { sourceLang, targetLang };
+    sourceLangRef.current = sourceLang;
+    targetLangRef.current = targetLang;
+  }
   const offlineOnlyRef = useRef(offlineOnly);
   offlineOnlyRef.current = offlineOnly;
   const requiredAudioFormatRef = useRef(requiredAudioFormat);
@@ -140,6 +154,15 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
   effectiveRateRef.current = effectiveRate;
   const onTranslateRef = useRef(onTranslate);
   onTranslateRef.current = onTranslate;
+  const onChangeSourceLangRef = useRef(onChangeSourceLang);
+  onChangeSourceLangRef.current = onChangeSourceLang;
+  const onChangeTargetLangRef = useRef(onChangeTargetLang);
+  onChangeTargetLangRef.current = onChangeTargetLang;
+  const onChangeLanguagePairRef = useRef(onChangeLanguagePair);
+  onChangeLanguagePairRef.current = onChangeLanguagePair;
+  const translateProviderIdRef = useRef(translateProviderId);
+  translateProviderIdRef.current = translateProviderId;
+  const lastAutoPeerLangRef = useRef<string | null>(null);
   const onSynthesizeSpeechRef = useRef(onSynthesizeSpeech);
   onSynthesizeSpeechRef.current = onSynthesizeSpeech;
   const sourceTextareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -155,6 +178,7 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
     liveTurnReleaseRef.current = null;
     recordingRef.current?.cancel();
     recordingRef.current = null;
+    lastAutoPeerLangRef.current = null;
     void stopSpeaking();
     setIsLiveConversation(false);
     setLivePhase(null);
@@ -176,8 +200,10 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
     };
   }, []);
 
-  const captureLiveTurn = (loopId: number): Promise<string> =>
-    new Promise<string>(async (resolve, reject) => {
+  const captureLiveTurn = (
+    loopId: number,
+  ): Promise<{ text: string; sttDetectedLang?: string }> =>
+    new Promise<{ text: string; sttDetectedLang?: string }>(async (resolve, reject) => {
       if (!onTranscribeAudio) {
         reject(new Error('Speech dictation is unavailable.'));
         return;
@@ -185,6 +211,7 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
 
       let settled = false;
       let pausePending = false;
+      let sttDetectedLang: string | undefined;
       let session: ActiveDictationSession | null = null;
 
       const done = (text: string) => {
@@ -194,7 +221,7 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
         recordingRef.current = null;
         setIsDictating(false);
         setIsTranscribing(false);
-        resolve(text);
+        resolve({ text, sttDetectedLang });
       };
 
       const fail = (message: string) => {
@@ -227,11 +254,27 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
       liveTurnReleaseRef.current = () => done('');
 
       try {
+        const currentSource = sourceLangRef.current;
+        const currentTarget = targetLangRef.current;
+        const hasExplicitPair =
+          currentSource !== 'auto' &&
+          currentTarget !== 'auto' &&
+          currentSource.toLowerCase() !== currentTarget.toLowerCase();
+
         session = await startUnifiedDictation({
-          language: sourceLangRef.current,
+          language: currentSource,
+          alternateLanguages: hasExplicitPair
+            ? [currentTarget]
+            : currentSource === 'auto' && currentTarget !== 'auto'
+              ? [currentTarget]
+              : undefined,
+          sttLanguageOverride: hasExplicitPair ? 'auto' : currentSource,
           offlineOnly: offlineOnlyRef.current,
           requiredAudioFormat: requiredAudioFormatRef.current,
           pauseSilenceMs: 3000,
+          onDetectedLanguage: (lang) => {
+            sttDetectedLang = lang;
+          },
           onTranscribeAudio,
           onSpeechPause: () => {
             if (settled || liveLoopIdRef.current !== loopId) return;
@@ -272,13 +315,17 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
       }
     });
 
-  const speakTranslatedForLive = (translated: string, loopId: number): Promise<void> =>
+  const speakTranslatedForLive = (
+    translated: string,
+    loopId: number,
+    language?: string,
+  ): Promise<void> =>
     new Promise<void>((resolve) => {
       setSpeakingTarget('output');
       setSpokenState(null);
       void speakText({
         text: translated,
-        language: targetLangRef.current,
+        language: language ?? targetLangRef.current,
         rate: effectiveRateRef.current,
         synthesizeCloud: onSynthesizeSpeechRef.current,
         onWord: (range) => {
@@ -309,7 +356,10 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
     }
 
     stopLiveConversation();
+    sourceLangRef.current = sourceLang;
+    targetLangRef.current = targetLang;
     const loopId = ++liveLoopIdRef.current;
+    lastAutoPeerLangRef.current = null;
     setIsLiveConversation(true);
     setSttError(null);
 
@@ -317,19 +367,51 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
       let emptyRecoveries = 0;
       while (liveLoopIdRef.current === loopId) {
         setLivePhase('listening');
-        const spoken = await captureLiveTurn(loopId);
+        const turn = await captureLiveTurn(loopId);
         if (liveLoopIdRef.current !== loopId) break;
 
-        if (spoken.trim()) {
+        const spoken = turn.text.trim();
+        if (spoken) {
           emptyRecoveries = 0;
-          onChangeSourceText(spoken.trim());
+          const direction = resolveLiveConversationDirection({
+            spokenText: spoken,
+            sourceLang: sourceLangRef.current,
+            targetLang: targetLangRef.current,
+            lastPeerLang: lastAutoPeerLangRef.current,
+            sttDetectedLang: turn.sttDetectedLang,
+          });
+          lastAutoPeerLangRef.current = direction.nextLastPeerLang;
+
+          if (direction.switched) {
+            sourceLangRef.current = direction.sourceLang;
+            targetLangRef.current = direction.targetLang;
+            if (onChangeLanguagePairRef.current) {
+              onChangeLanguagePairRef.current(direction.sourceLang, direction.targetLang);
+            } else {
+              onChangeSourceLangRef.current(direction.sourceLang);
+              onChangeTargetLangRef.current(direction.targetLang);
+            }
+          }
+
+          onChangeSourceText(spoken);
           setLivePhase('translating');
-          const translated = await onTranslateRef.current(spoken.trim());
+          const translateSource =
+            direction.sourceLang === 'auto' &&
+            direction.detectedLang &&
+            !supportsAutoDetectTranslation(translateProviderIdRef.current)
+              ? direction.detectedLang
+              : direction.sourceLang;
+          const translated = await (direction.switched || translateSource !== direction.sourceLang
+            ? onTranslateRef.current(spoken, {
+                sourceLang: translateSource,
+                targetLang: direction.targetLang,
+              })
+            : onTranslateRef.current(spoken));
           if (liveLoopIdRef.current !== loopId) break;
 
           if (typeof translated === 'string' && translated.trim()) {
             setLivePhase('speaking');
-            await speakTranslatedForLive(translated.trim(), loopId);
+            await speakTranslatedForLive(translated.trim(), loopId, direction.targetLang);
             if (liveLoopIdRef.current !== loopId) break;
             await new Promise((r) => setTimeout(r, 350));
             if (liveLoopIdRef.current !== loopId) break;

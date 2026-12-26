@@ -304,4 +304,49 @@ describe('stt & capability routing', () => {
       vi.useRealTimers();
     }
   });
+
+  it('passes alternateLanguages and forwards Android speechResult detectedLanguage', async () => {
+    const listeners: Record<string, (data: unknown) => void> = {};
+    const onDetectedLanguage = vi.fn();
+    let startArgs: { language?: string; alternateLanguages?: string[]; preferOffline?: boolean } | undefined;
+
+    const mockPlugin: NativeSpeechPlugin = {
+      isAvailable: vi.fn(async () => ({ available: true })),
+      startListening: vi.fn(async (opts) => {
+        startArgs = opts;
+        return { listening: true };
+      }),
+      stopListening: vi.fn(async () => {
+        listeners.speechResult?.({
+          text: 'Hello there',
+          isFinal: true,
+          detectedLanguage: 'en-US',
+        });
+      }),
+      cancelListening: vi.fn(async () => undefined),
+      addListener: vi.fn(async (eventName: string, fn: (data: unknown) => void) => {
+        listeners[eventName] = fn;
+        return { remove: async () => undefined };
+      }) as unknown as NativeSpeechPlugin['addListener'],
+    };
+
+    const session = await startUnifiedDictation({
+      language: 'he',
+      alternateLanguages: ['en'],
+      offlineOnly: false,
+      onDetectedLanguage,
+      onTranscribeAudio: vi.fn(async () => ({ ok: true, text: '' })),
+      nativePlugin: mockPlugin,
+      isAndroidNative: true,
+    });
+
+    expect(startArgs).toEqual({
+      language: 'he-IL',
+      alternateLanguages: ['en-US'],
+      preferOffline: false,
+    });
+    const transcript = await session.stop();
+    expect(transcript).toBe('Hello there');
+    expect(onDetectedLanguage).toHaveBeenCalledWith('en-US');
+  });
 });

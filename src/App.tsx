@@ -375,6 +375,26 @@ export const App: React.FC<AppProps> = ({ bridge: injectedBridge, initialText = 
     [bridge],
   );
 
+  const handleChangeTranslateLanguagePair = useCallback(
+    (sourceLang: string, targetLang: string) => {
+      setSettings((prev) => {
+        if (prev.translateSourceLang === sourceLang && prev.translateTargetLang === targetLang) {
+          return prev;
+        }
+        const updated = {
+          ...prev,
+          translateSourceLang: sourceLang,
+          translateTargetLang: targetLang,
+        };
+        settingsRef.current = updated;
+        void bridge.saveSettings(updated);
+        return updated;
+      });
+      setTranslateError(null);
+    },
+    [bridge],
+  );
+
   const handleSwapLanguages = useCallback(() => {
     if (settings.translateSourceLang === 'auto') return;
     const nextSource = settings.translateTargetLang;
@@ -398,10 +418,15 @@ export const App: React.FC<AppProps> = ({ bridge: injectedBridge, initialText = 
   }, [settings.translateSourceLang, settings.translateTargetLang, translatedText, bridge]);
 
   const handleTranslate = useCallback(
-    async (overrideText?: string): Promise<string | null> => {
+    async (
+      overrideText?: string,
+      overrideLangs?: { sourceLang?: string; targetLang?: string },
+    ): Promise<string | null> => {
       const effectiveSettings = settingsRef.current;
+      const sourceLang = overrideLangs?.sourceLang ?? effectiveSettings.translateSourceLang;
+      const targetLang = overrideLangs?.targetLang ?? effectiveSettings.translateTargetLang;
       const sourceToTranslate = typeof overrideText === 'string' ? overrideText : translateSourceText;
-      const signature = `${sourceToTranslate}::${effectiveSettings.translateSourceLang}::${effectiveSettings.translateTargetLang}::${effectiveSettings.translateProvider}`;
+      const signature = `${sourceToTranslate}::${sourceLang}::${targetLang}::${effectiveSettings.translateProvider}`;
       lastTranslatedSignatureRef.current = signature;
 
       const requestId = ++translateRequestIdRef.current;
@@ -411,8 +436,8 @@ export const App: React.FC<AppProps> = ({ bridge: injectedBridge, initialText = 
       try {
         const res = await bridge.translateText({
           text: sourceToTranslate,
-          sourceLang: effectiveSettings.translateSourceLang,
-          targetLang: effectiveSettings.translateTargetLang,
+          sourceLang,
+          targetLang,
           settings: effectiveSettings,
         });
         if (requestId !== translateRequestIdRef.current) return null;
@@ -716,6 +741,7 @@ export const App: React.FC<AppProps> = ({ bridge: injectedBridge, initialText = 
             targetLang={settings.translateTargetLang}
             onChangeSourceLang={handleChangeTranslateSourceLang}
             onChangeTargetLang={handleChangeTranslateTargetLang}
+            onChangeLanguagePair={handleChangeTranslateLanguagePair}
             onSwapLanguages={handleSwapLanguages}
             onTranslate={handleTranslate}
             isTranslating={isTranslating}
@@ -731,11 +757,12 @@ export const App: React.FC<AppProps> = ({ bridge: injectedBridge, initialText = 
             onClear={handleClearTranslation}
             onOpenSettings={() => setSettingsOpen(true)}
             uiStrings={t}
-            onTranscribeAudio={async (audio) => {
+            onTranscribeAudio={async (audio, options) => {
+              const effectiveSettings = settingsRef.current;
               const res = await bridge.transcribeAudio({
                 ...audio,
-                language: settings.translateSourceLang,
-                settings,
+                language: options?.language ?? effectiveSettings.translateSourceLang,
+                settings: effectiveSettings,
               });
               return {
                 ok: res.ok,

@@ -2,12 +2,14 @@ package app.grammeron.mobile;
 
 import android.Manifest;
 import android.content.Intent;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
@@ -32,6 +34,9 @@ public class NativeSpeechPlugin extends Plugin {
     private boolean stopRequested = false;
     private int disconnectRetryCount = 0;
     private String latestPartial = "";
+    private String latestDetectedLanguage = "";
+    private boolean languageSwitchExtrasApplied = false;
+    private boolean langSwitchFallbackRetried = false;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     @PluginMethod
@@ -67,6 +72,20 @@ public class NativeSpeechPlugin extends Plugin {
 
     private void beginRecognition(PluginCall call) {
         final String language = call.getString("language", "");
+        final JSArray altArray = call.getArray("alternateLanguages");
+        final ArrayList<String> alternateLanguages = new ArrayList<>();
+        if (altArray != null) {
+            for (int i = 0; i < altArray.length(); i += 1) {
+                try {
+                    String tag = altArray.getString(i);
+                    if (tag != null && !tag.trim().isEmpty()) {
+                        alternateLanguages.add(tag.trim());
+                    }
+                } catch (Exception ignored) {
+                    // Ignore non-string alternate language entries.
+                }
+            }
+        }
         final boolean preferOffline = Boolean.TRUE.equals(call.getBoolean("preferOffline", false));
         final Integer pauseSilenceMsObj = call.getInt("pauseSilenceMs");
         final long pauseSilenceMs = pauseSilenceMsObj != null && pauseSilenceMsObj > 0 ? pauseSilenceMsObj.longValue() : 0L;
@@ -79,28 +98,27 @@ public class NativeSpeechPlugin extends Plugin {
             sessionFinished = false;
             stopRequested = false;
             disconnectRetryCount = 0;
+            langSwitchFallbackRetried = false;
             latestPartial = "";
+            latestDetectedLanguage = "";
 
-            final Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
-            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
-            intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getContext().getPackageName());
-
-            if (language != null && !language.trim().isEmpty() && !"auto".equalsIgnoreCase(language.trim())) {
-                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, language.trim());
-                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language.trim());
-            }
-            if (preferOffline) {
-                intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
-            }
-            if (pauseSilenceMs > 0) {
-                intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, pauseSilenceMs);
-                intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, pauseSilenceMs);
-            }
+            final Intent baseIntent = buildRecognitionIntent(
+                language,
+                alternateLanguages,
+                preferOffline,
+                pauseSilenceMs,
+                false
+            );
+            final Intent intent = buildRecognitionIntent(
+                language,
+                alternateLanguages,
+                preferOffline,
+                pauseSilenceMs,
+                true
+            );
 
             try {
-                startRecognizerSession(mySessionId, intent, preferOffline);
+                startRecognizerSession(mySessionId, intent, baseIntent, preferOffline);
                 JSObject started = new JSObject();
                 started.put("listening", true);
                 call.resolve(started);
@@ -111,7 +129,79 @@ public class NativeSpeechPlugin extends Plugin {
         });
     }
 
-    private void startRecognizerSession(final int mySessionId, final Intent intent, final boolean preferOffline) {
+    private Intent buildRecognitionIntent(
+        String language,
+        ArrayList<String> alternateLanguages,
+        boolean preferOffline,
+        long pauseSilenceMs,
+        boolean includeLanguageSwitchExtras
+    ) {
+        final Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getContext().getPackageName());
+
+        String trimmedPrimary = language != null ? language.trim() : "";
+        boolean hasConcretePrimary = !trimmedPrimary.isEmpty() && !"auto".equalsIgnoreCase(trimmedPrimary);
+
+        if (hasConcretePrimary) {
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, trimmedPrimary);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, trimmedPrimary);
+        }
+        if (preferOffline) {
+            intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
+        }
+        if (pauseSilenceMs > 0) {
+            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, pauseSilenceMs);
+            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, pauseSilenceMs);
+        }
+
+        if (includeLanguageSwitchExtras && Build.VERSION.SDK_INT >= 34) {
+            ArrayList<String> allowed = new ArrayList<>();
+            if (hasConcretePrimary) {
+                allowed.add(trimmedPrimary);
+            }
+            for (String alt : alternateLanguages) {
+                if (!"auto".equalsIgnoreCase(alt) && !allowed.contains(alt)) {
+                    allowed.add(alt);
+                }
+            }
+
+            if (allowed.size() >= 2) {
+                intent.putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true);
+                intent.putStringArrayListExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE_DETECTION_ALLOWED_LANGUAGES,
+                    allowed
+                );
+                intent.putExtra(
+                    RecognizerIntent.EXTRA_ENABLE_LANGUAGE_SWITCH,
+                    RecognizerIntent.LANGUAGE_SWITCH_QUICK_RESPONSE
+                );
+                intent.putStringArrayListExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES,
+                    allowed
+                );
+                languageSwitchExtrasApplied = true;
+            } else if (!hasConcretePrimary) {
+                intent.putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true);
+                languageSwitchExtrasApplied = true;
+            } else {
+                languageSwitchExtrasApplied = false;
+            }
+        } else if (!includeLanguageSwitchExtras) {
+            languageSwitchExtrasApplied = false;
+        }
+
+        return intent;
+    }
+
+    private void startRecognizerSession(
+        final int mySessionId,
+        final Intent intent,
+        final Intent fallbackIntent,
+        final boolean preferOffline
+    ) {
         speechRecognizer = SpeechRecognizer.createSpeechRecognizer(getContext());
         speechRecognizer.setRecognitionListener(new RecognitionListener() {
             @Override
@@ -133,6 +223,15 @@ public class NativeSpeechPlugin extends Plugin {
             public void onEndOfSpeech() {}
 
             @Override
+            public void onLanguageDetection(Bundle results) {
+                if (mySessionId != activeSessionId || sessionFinished || results == null) return;
+                String detected = results.getString(SpeechRecognizer.DETECTED_LANGUAGE, "");
+                if (detected != null && !detected.trim().isEmpty()) {
+                    latestDetectedLanguage = detected.trim();
+                }
+            }
+
+            @Override
             public void onError(int error) {
                 if (mySessionId != activeSessionId || sessionFinished) return;
 
@@ -148,7 +247,37 @@ public class NativeSpeechPlugin extends Plugin {
                     JSObject result = new JSObject();
                     result.put("text", text);
                     result.put("isFinal", true);
+                    if (!latestDetectedLanguage.isEmpty()) {
+                        result.put("detectedLanguage", latestDetectedLanguage);
+                    }
                     notifyListeners("speechResult", result);
+                    return;
+                }
+
+                // Fall back to base intent without language-switch extras if the OEM speech service rejects them.
+                if (
+                    languageSwitchExtrasApplied
+                        && !langSwitchFallbackRetried
+                        && !stopRequested
+                        && (error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED
+                            || error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE
+                            || error == SpeechRecognizer.ERROR_CLIENT)
+                ) {
+                    langSwitchFallbackRetried = true;
+                    destroyRecognizerLocked(false);
+                    mainHandler.postDelayed(() -> {
+                        if (mySessionId != activeSessionId || sessionFinished || getActivity() == null) return;
+                        try {
+                            startRecognizerSession(mySessionId, fallbackIntent, fallbackIntent, preferOffline);
+                        } catch (Exception ex) {
+                            sessionFinished = true;
+                            destroyRecognizerLocked(false);
+                            JSObject err = new JSObject();
+                            err.put("code", mapErrorCode(error));
+                            err.put("message", mapErrorMessage(error, preferOffline));
+                            notifyListeners("speechError", err);
+                        }
+                    }, 150L);
                     return;
                 }
 
@@ -159,7 +288,7 @@ public class NativeSpeechPlugin extends Plugin {
                     mainHandler.postDelayed(() -> {
                         if (mySessionId != activeSessionId || sessionFinished || getActivity() == null) return;
                         try {
-                            startRecognizerSession(mySessionId, intent, preferOffline);
+                            startRecognizerSession(mySessionId, intent, fallbackIntent, preferOffline);
                         } catch (Exception ex) {
                             sessionFinished = true;
                             destroyRecognizerLocked(false);
@@ -191,11 +320,20 @@ public class NativeSpeechPlugin extends Plugin {
                 String text = (matches != null && !matches.isEmpty() && matches.get(0) != null)
                     ? matches.get(0).trim()
                     : latestPartial.trim();
+                String detected = results != null
+                    ? results.getString(SpeechRecognizer.DETECTED_LANGUAGE, "")
+                    : "";
+                String resolvedDetected = (detected != null && !detected.trim().isEmpty())
+                    ? detected.trim()
+                    : latestDetectedLanguage;
 
                 destroyRecognizerLocked(false);
                 JSObject result = new JSObject();
                 result.put("text", text);
                 result.put("isFinal", true);
+                if (!resolvedDetected.isEmpty()) {
+                    result.put("detectedLanguage", resolvedDetected);
+                }
                 notifyListeners("speechResult", result);
             }
 

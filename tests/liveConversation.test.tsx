@@ -195,4 +195,120 @@ describe('TranslatePane Live Conversation loop', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /stop live/i }));
   });
+
+  it('auto-detects spoken language and switches translation direction back and forth in Live Conversation', async () => {
+    let turn = 0;
+
+    mocks.startUnifiedDictation.mockImplementation(async (opts) => {
+      turn += 1;
+      const current = turn;
+      if (current === 1 || current === 2) {
+        queueMicrotask(() => opts.onSpeechPause?.());
+      }
+      return {
+        stop: async () => {
+          if (current === 1) return 'does the translation switchs languages?';
+          if (current === 2) return 'כן, זה מחליף שפות אוטומטית';
+          return '';
+        },
+        cancel: () => undefined,
+      };
+    });
+
+    mocks.speakText.mockImplementation(async (opts) => {
+      queueMicrotask(() => opts.onEnd?.());
+    });
+
+    let waitCalls = 0;
+    mocks.waitForSpeechActivity.mockImplementation(async ({ signal }: { signal?: AbortSignal }) => {
+      waitCalls += 1;
+      if (waitCalls <= 2) {
+        return true;
+      }
+      return new Promise<boolean>((resolve) => {
+        signal?.addEventListener('abort', () => resolve(false), { once: true });
+      });
+    });
+
+    const onChangeLanguagePair = vi.fn();
+    const onTranslate = vi.fn(
+      async (_text?: string, langs?: { sourceLang?: string; targetLang?: string }) =>
+        langs?.targetLang === 'he'
+          ? 'האם התרגום מחליף שפות?'
+          : 'Yes, it switches languages automatically',
+    );
+
+    render(
+      <TranslatePane
+        editorText=""
+        sourceText=""
+        onChangeSourceText={() => undefined}
+        sourceLang="he"
+        targetLang="en"
+        onChangeSourceLang={() => undefined}
+        onChangeTargetLang={() => undefined}
+        onChangeLanguagePair={onChangeLanguagePair}
+        onSwapLanguages={() => undefined}
+        onTranslate={onTranslate}
+        isTranslating={false}
+        translatedText=""
+        alternatives={[]}
+        detectedSourceLang={null}
+        attribution={null}
+        translateError={null}
+        translateProviderId="gemini-translate"
+        offlineOnly={false}
+        onReplaceEditorText={() => undefined}
+        onOpenSettings={() => undefined}
+        uiStrings={getUiStrings('en')}
+        onTranscribeAudio={async () => ({ ok: true, text: '' })}
+      />,
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /^live$/i }));
+    });
+
+    await waitFor(
+      () => {
+        expect(onChangeLanguagePair).toHaveBeenNthCalledWith(1, 'en', 'he');
+        expect(onTranslate).toHaveBeenNthCalledWith(1, 'does the translation switchs languages?', {
+          sourceLang: 'en',
+          targetLang: 'he',
+        });
+        expect(mocks.speakText).toHaveBeenNthCalledWith(
+          1,
+          expect.objectContaining({
+            text: 'האם התרגום מחליף שפות?',
+            language: 'he',
+          }),
+        );
+
+        expect(onChangeLanguagePair).toHaveBeenNthCalledWith(2, 'he', 'en');
+        expect(onTranslate).toHaveBeenNthCalledWith(2, 'כן, זה מחליף שפות אוטומטית', {
+          sourceLang: 'he',
+          targetLang: 'en',
+        });
+        expect(mocks.speakText).toHaveBeenNthCalledWith(
+          2,
+          expect.objectContaining({
+            text: 'Yes, it switches languages automatically',
+            language: 'en',
+          }),
+        );
+      },
+      { timeout: 3000 },
+    );
+
+    expect(mocks.startUnifiedDictation).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        language: 'he',
+        alternateLanguages: ['en'],
+        sttLanguageOverride: 'auto',
+      }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /stop live/i }));
+  });
 });

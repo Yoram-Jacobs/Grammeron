@@ -13,6 +13,7 @@ export interface NativeSpeechPlugin {
   isAvailable(): Promise<{ available: boolean }>;
   startListening(options: {
     language?: string;
+    alternateLanguages?: string[];
     preferOffline?: boolean;
     pauseSilenceMs?: number;
   }): Promise<{ listening: boolean }>;
@@ -20,7 +21,7 @@ export interface NativeSpeechPlugin {
   cancelListening(): Promise<void>;
   addListener(
     eventName: 'speechResult',
-    listenerFunc: (data: { text: string; isFinal?: boolean }) => void,
+    listenerFunc: (data: { text: string; isFinal?: boolean; detectedLanguage?: string }) => void,
   ): Promise<PluginListenerHandle>;
   addListener(
     eventName: 'speechPartial',
@@ -41,12 +42,16 @@ export interface ActiveDictationSession {
 
 export interface StartDictationOptions {
   language: string;
+  alternateLanguages?: string[];
+  sttLanguageOverride?: string;
   offlineOnly: boolean;
   requiredAudioFormat?: 'encoded' | 'pcm16k' | 'both';
   pauseSilenceMs?: number;
   onSpeechPause?: () => void;
+  onDetectedLanguage?: (language: string) => void;
   onTranscribeAudio: (
     payload: RecordedAudioPayload,
+    options?: { language?: string },
   ) => Promise<{ ok: boolean; text?: string; errorMessage?: string }>;
   onAutoResult?: (text: string) => void;
   onAutoError?: (message: string, code?: string) => void;
@@ -112,6 +117,10 @@ async function startAndroidNativeDictation(
       if (settled) return;
       settled = true;
       const finalText = (data?.text ?? latestPartial).trim();
+      const detectedLang = data?.detectedLanguage?.trim();
+      if (detectedLang) {
+        options.onDetectedLanguage?.(detectedLang);
+      }
       void cleanupListeners();
       if (manualStopRequested) {
         resolveWait(finalText);
@@ -139,9 +148,18 @@ async function startAndroidNativeDictation(
     }),
   );
 
+  const alternateBcp47 = Array.from(
+    new Set(
+      (options.alternateLanguages ?? [])
+        .map((lang) => resolveSpeechBcp47Tag(lang))
+        .filter((tag): tag is string => Boolean(tag) && tag !== bcp47),
+    ),
+  );
+
   try {
     await plugin.startListening({
       language: bcp47 ?? '',
+      ...(alternateBcp47.length > 0 ? { alternateLanguages: alternateBcp47 } : {}),
       preferOffline: options.offlineOnly,
       ...(options.pauseSilenceMs && options.pauseSilenceMs > 0
         ? { pauseSilenceMs: options.pauseSilenceMs }
@@ -232,7 +250,10 @@ export async function startUnifiedDictation(
   return {
     stop: async () => {
       const audio = await active.stop();
-      const res = await options.onTranscribeAudio(audio);
+      const transcriptionLanguage = options.sttLanguageOverride ?? options.language;
+      const res = await options.onTranscribeAudio(audio, {
+        language: transcriptionLanguage,
+      });
       if (!res.ok) {
         throw new Error(res.errorMessage ?? 'Speech transcription failed.');
       }
