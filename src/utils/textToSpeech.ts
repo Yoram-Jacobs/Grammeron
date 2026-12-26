@@ -1,9 +1,28 @@
-import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
+import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { TextToSpeech } from '@capacitor-community/text-to-speech';
 import { resolveTextPresentation } from '../shared/languages';
 import type { TextRange } from '../shared/textEngine';
 import type { SynthesizeSpeechResponse } from '../shared/types';
 import { normalizeSpeechBuffer } from './audioDynamics';
+
+export interface NativeTtsPlugin {
+  isLanguageSupported(options: { lang: string }): Promise<{ supported: boolean }>;
+  speak(options: {
+    text: string;
+    lang: string;
+    rate?: number;
+    pitch?: number;
+    volume?: number;
+    gainMb?: number;
+  }): Promise<void>;
+  stop(): Promise<void>;
+  addListener(
+    eventName: 'speechRangeStart',
+    listenerFunc: (data: { start: number; end: number }) => void,
+  ): Promise<PluginListenerHandle>;
+}
+
+const NativeTts = registerPlugin<NativeTtsPlugin>('NativeTts');
 
 const SHORT_TO_BCP47: Record<string, string> = {
   en: 'en-US',
@@ -56,6 +75,8 @@ export interface SpokenWordToken {
 let activeSessionId = 0;
 let activeAudioCtx: AudioContext | null = null;
 let activeAudioSource: AudioBufferSourceNode | null = null;
+let activeGainNode: GainNode | null = null;
+let activeCompressorNode: DynamicsCompressorNode | null = null;
 let activeProgressTimer: ReturnType<typeof setInterval> | null = null;
 let activeRangeListener: PluginListenerHandle | null = null;
 let activeClearOnStop: (() => void) | null = null;
@@ -318,6 +339,22 @@ function stopWebAudioPlayback(): void {
     }
     activeAudioSource = null;
   }
+  if (activeGainNode) {
+    try {
+      activeGainNode.disconnect();
+    } catch {
+      // Ignore disconnect errors.
+    }
+    activeGainNode = null;
+  }
+  if (activeCompressorNode) {
+    try {
+      activeCompressorNode.disconnect();
+    } catch {
+      // Ignore disconnect errors.
+    }
+    activeCompressorNode = null;
+  }
   if (activeAudioCtx) {
     const ctx = activeAudioCtx;
     activeAudioCtx = null;
@@ -368,6 +405,13 @@ export async function stopSpeaking(): Promise<void> {
   }
 
   if (Capacitor.isNativePlatform()) {
+    if (Capacitor.getPlatform() === 'android') {
+      try {
+        await NativeTts.stop();
+      } catch {
+        // Ignore stop errors if boosted native TTS plugin was inactive.
+      }
+    }
     try {
       await TextToSpeech.stop();
     } catch {
@@ -513,9 +557,9 @@ async function playCloudAudio(
       const channelData = audioBuffer.getChannelData(ch);
       if (channelData && channelData.length > 0) {
         normalizeSpeechBuffer(channelData, {
-          targetRms: 0.28,
-          maxGain: 4,
-          knee: 0.72,
+          targetRms: 0.36,
+          maxGain: 6,
+          knee: 0.68,
           ceiling: 0.95,
           frameSize,
         });
@@ -528,7 +572,23 @@ async function playCloudAudio(
     if (source.playbackRate) {
       source.playbackRate.value = initialRate;
     }
-    source.connect(ctx.destination);
+    if (typeof ctx.createGain === 'function' && typeof ctx.createDynamicsCompressor === 'function') {
+      const boostGain = ctx.createGain();
+      boostGain.gain.value = 1.45;
+      const compressor = ctx.createDynamicsCompressor();
+      compressor.threshold.value = -10;
+      compressor.knee.value = 12;
+      compressor.ratio.value = 6;
+      compressor.attack.value = 0.003;
+      compressor.release.value = 0.12;
+      source.connect(boostGain);
+      boostGain.connect(compressor);
+      compressor.connect(ctx.destination);
+      activeGainNode = boostGain;
+      activeCompressorNode = compressor;
+    } else {
+      source.connect(ctx.destination);
+    }
     activeAudioSource = source;
 
     const startAudioTime = ctx.currentTime ?? 0;
@@ -678,10 +738,9 @@ export async function speakText(options: SpeakTextOptions): Promise<void> {
   }
 
   // Create and unlock AudioContext synchronously while inside the user click gesture
-  // so cloud audio playback is never blocked after an async IPC/network round-trip
-  // (critical on iOS/iPadOS WKWebView and desktop Safari).
+  // so cloud audio playback is never blocked after an async IPC/network round-trip.
   let prewarmedCtx: AudioContext | null = null;
-  if (options.synthesizeCloud) {
+  if (!Capacitor.isNativePlatform() && options.synthesizeCloud) {
     const AudioCtxCtor = getAudioContextConstructor();
     if (AudioCtxCtor) {
       try {
@@ -705,6 +764,82 @@ export async function speakText(options: SpeakTextOptions): Promise<void> {
   const bcp47 = resolveTtsLanguage(options.language, cleaned);
 
   if (Capacitor.isNativePlatform()) {
+    const useAndroidBoostedTts = Capacitor.getPlatform() === 'android';
+    if (useAndroidBoostedTts) {
+      let boostedSupported = true;
+      try {
+        const check = await NativeTts.isLanguageSupported({ lang: bcp47 });
+        boostedSupported = check.supported;
+      } catch {
+        boostedSupported = false;
+      }
+
+      if (boostedSupported) {
+        let receivedRange = false;
+        let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+        try {
+          try {
+            activeRangeListener = await NativeTts.addListener('speechRangeStart', (info) => {
+              if (sessionId !== activeSessionId) return;
+              receivedRange = true;
+              if (fallbackTimer !== null) {
+                clearTimeout(fallbackTimer);
+                fallbackTimer = null;
+              }
+              clearActiveProgressTimer();
+              const start = Math.max(0, info.start) + leadingOffset;
+              const end = Math.max(start + 1, info.end + leadingOffset);
+              options.onWord?.({ start, end });
+            });
+          } catch {
+            activeRangeListener = null;
+          }
+
+          const nativeTokens = tokenizeSpokenWords(cleaned, leadingOffset);
+          if (nativeTokens.length > 0 && options.onWord) {
+            fallbackTimer = setTimeout(() => {
+              if (sessionId !== activeSessionId || receivedRange) return;
+              const startedAt = Date.now();
+              const estDuration = Math.max(0.6, (nativeTokens.length * 0.42) / rate);
+              startTimedWordProgression(
+                cleaned,
+                leadingOffset,
+                estDuration,
+                () => (Date.now() - startedAt) / 1000,
+                sessionId,
+                options.onWord,
+              );
+            }, 350);
+          }
+
+          await NativeTts.speak({
+            text: cleaned,
+            lang: bcp47,
+            rate,
+            pitch: 1.0,
+            volume: 1.0,
+            gainMb: 1200,
+          });
+
+          if (sessionId === activeSessionId) {
+            options.onWord?.(null);
+            options.onEnd?.();
+          }
+          return;
+        } catch {
+          // Fall through cleanly to community TTS plugin / cloud TTS if NativeTts is unavailable.
+        } finally {
+          if (fallbackTimer !== null) clearTimeout(fallbackTimer);
+          clearActiveProgressTimer();
+          if (activeRangeListener) {
+            const handle = activeRangeListener;
+            activeRangeListener = null;
+            await handle.remove().catch(() => undefined);
+          }
+        }
+      }
+    }
+
     let nativeSupported = true;
     try {
       const check = await TextToSpeech.isLanguageSupported({ lang: bcp47 });
@@ -761,7 +896,6 @@ export async function speakText(options: SpeakTextOptions): Promise<void> {
         });
 
         if (sessionId === activeSessionId) {
-          stopWebAudioPlayback();
           options.onWord?.(null);
           options.onEnd?.();
         }

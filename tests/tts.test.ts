@@ -352,6 +352,9 @@ describe('multilingual TTS (OS + cloud neural fallback)', () => {
       }
     }
 
+    const createdGainValues: number[] = [];
+    const createdCompressorThresholds: number[] = [];
+
     class MockAudioContext {
       state = 'running';
       currentTime = 0;
@@ -359,6 +362,38 @@ describe('multilingual TTS (OS + cloud neural fallback)', () => {
       createBuffer(_channels: number, length: number, _rate: number) {
         capturedPcm = new Float32Array(length);
         return { duration: 1, numberOfChannels: 1, sampleRate: 24000, getChannelData: () => capturedPcm! };
+      }
+      createGain() {
+        const gainNode = {
+          gain: { value: 1 },
+          connect: vi.fn(),
+          disconnect: vi.fn(),
+        };
+        Object.defineProperty(gainNode.gain, 'value', {
+          get: () => createdGainValues[createdGainValues.length - 1] ?? 1,
+          set: (v: number) => {
+            createdGainValues.push(v);
+          },
+        });
+        return gainNode;
+      }
+      createDynamicsCompressor() {
+        const comp = {
+          threshold: { value: -24 },
+          knee: { value: 30 },
+          ratio: { value: 12 },
+          attack: { value: 0.003 },
+          release: { value: 0.25 },
+          connect: vi.fn(),
+          disconnect: vi.fn(),
+        };
+        Object.defineProperty(comp.threshold, 'value', {
+          get: () => createdCompressorThresholds[createdCompressorThresholds.length - 1] ?? -24,
+          set: (v: number) => {
+            createdCompressorThresholds.push(v);
+          },
+        });
+        return comp;
       }
       createBufferSource() {
         return {
@@ -392,9 +427,11 @@ describe('multilingual TTS (OS + cloud neural fallback)', () => {
 
       await speakText({ text: 'שלום בקול רם', language: 'he', synthesizeCloud: cloudMock });
       expect(startMock).toHaveBeenCalledTimes(1);
+      expect(createdGainValues).toContain(1.45);
+      expect(createdCompressorThresholds).toContain(-10);
       expect(capturedPcm).not.toBeNull();
       const boostedPeak = Math.max(...Array.from(capturedPcm!, Math.abs));
-      expect(boostedPeak).toBeGreaterThan(0.14);
+      expect(boostedPeak).toBeGreaterThan(0.2);
       expect(boostedPeak).toBeLessThanOrEqual(0.95);
     } finally {
       vi.unstubAllGlobals();
