@@ -3,14 +3,14 @@
 גרמרון היא אפליקציה שנועדה להתגבר על מכשולי שפה. האפליקציה תומכת ב-24 שפות.בגלל שרובנו לא שולטים בשפות זרות, האפליקציה הזאת יכולה לעזור לנו לתקשר עם דוברי שפות זרות מרוב המדינות בעולם ולשפר את הכתיבה והניסוח.
 
 איך להתחיל?
- גרמרון תומכת ב-Windows, macOS, Linux, Android ו-iPhone / iPad (דרך Xcode). הורידו את קובץ ההתקנה המתאים למכשירכם מ https://github.com/Yoram-Jacobs/Grammeron/releases/latest והתקינו אותו.  
+ גרמרון תומכת ב-Windows, Linux ו-Android. הורידו את קובץ ההתקנה המתאים למכשירכם מ https://github.com/Yoram-Jacobs/Grammeron/releases/latest והתקינו אותו.  
 בהגדרות, יש לבחור את ספק המוח, כלומר מודל ה-AI שמבקר ובודק את הטקסט. רצוי לבחור ב-Gemini, Claude או OpenAI (במחשב ובטלפון). כל ספק כזה דורש מפתח API, וב-Gemini או Groq אפשר להתחיל עם חשבון חינמי בלי למסור פרטי אשראי (אנחנו אוהבים חינם...). כשבוחרים ספק יופיע קישור לדף שבו יוצרים את המפתח. לוחצים על "Create API Key", מעתיקים ומדביקים אותו למקום המיועד בהגדרות של הבודק ושל המתרגם ולוחצים שמור. מי שהפרטיות חשובה לו או שעובד ללא אינטרנט יכול להפעיל במחשב השולחני מודל AI מקומי על שרת של Ollama: ברגע שתבחרו באפשרות זו, האפליקציה תוריד את השרת של Ollama, תתקין את המודל שבחרתם, ותוכלו להתחיל לעבוד. בהצלחה!
 
 ---
 
 ## גרמרון (Grammeron)
 
-עוזר כתיבה, בדיקת דקדוק ותרגום למחשב ולנייד (Windows, macOS, Linux, Android ו-iOS/iPadOS) עם עריכות מאושרות בידי המשתמש, הכתבה קולית והקראה בקול. מפתחות ה-API נשמרים מוצפנים במחזיק המפתחות של מערכת ההפעלה (`safeStorage`), ובמצב לא מקוון האפליקציה חוסמת כל תעבורה חיצונית.
+עוזר כתיבה, בדיקת דקדוק ותרגום למחשב ולנייד (Windows, Linux ו-Android) עם עריכות מאושרות בידי המשתמש, הכתבה קולית והקראה בקול. מפתחות ה-API נשמרים מוצפנים במחזיק המפתחות של מערכת ההפעלה (`safeStorage`), ובמצב לא מקוון האפליקציה חוסמת כל תעבורה חיצונית.
 
 - תומכת ב-24 שפות בממשק, בבדיקת הכתיבה ובתרגום (`אנגלית`, `עברית`, `ערבית`, `אמהרית`, `נפאלית`, `קוריאנית`, `סינהלית`, `טמילית`, `פיליפינית`, `וייטנאמית`, `ספרדית`, `צרפתית`, `גרמנית`, `פורטוגלית`, `איטלקית`, `הולנדית`, `פולנית`, `רוסית`, `אוקראינית`, `יפנית`, `סינית`, `דנית`, `שוודית`, `תאילנדית`), עם יישור אוטומטי מימין לשמאל עבור עברית וערבית.
 - עובדת גם ללא חיבור לרשת באמצעות בודק מקומי, הכתבת Whisper מקומית במחשב ומודלים של Ollama, או אונליין עם Google Gemini, Groq, OpenRouter, Claude, OpenAI, LanguageTool, DeepL ו-MyMemory.
@@ -34,12 +34,6 @@ irm https://raw.githubusercontent.com/Yoram-Jacobs/Grammeron/main/install.ps1 | 
 
 > גרסאות קוד פתוח שאינן חתומות עלולות להציג אזהרת Windows SmartScreen בהפעלה הראשונה. לחצו על **מידע נוסף** ואז על **הפעל בכל זאת**, ותוכלו לאמת את ההורדה מול `SHA256SUMS-win.txt` באמצעות `Get-FileHash .\Grammeron-1.0.2-x64-Setup.exe -Algorithm SHA256`.
 
-### התקנה ב-macOS (Apple Silicon ו-Intel Universal)
-
-הורידו את `Grammeron-1.0.2-universal.dmg` (או `.zip`) מתוך [GitHub Releases](https://github.com/Yoram-Jacobs/Grammeron/releases/latest), פתחו את הקובץ וגררו את **Grammeron** לתיקיית **Applications**.
-
-> גרסאות קוד פתוח שאינן חתומות בחתימת Apple Developer עלולות להציג בהפעלה הראשונה את הודעת **“Grammeron” Not Opened**. לחצו על **Done**, פתחו את **System Settings → Privacy & Security**, לחצו על **Open Anyway** ליד ההודעה על Grammeron ואשרו עם הסיסמה / Touch ID (או הריצו בטרמינל `xattr -dr com.apple.quarantine /Applications/Grammeron.app`).
-
 ### התקנה ב-Linux (x64 AppImage / .deb)
 
 הורידו את החבילה המתאימה מתוך [GitHub Releases](https://github.com/Yoram-Jacobs/Grammeron/releases/latest):
@@ -54,16 +48,9 @@ irm https://raw.githubusercontent.com/Yoram-Jacobs/Grammeron/main/install.ps1 | 
   ./Grammeron-*.AppImage
   ```
 
-### התקנה ב-Android וב-iPhone / iPad
+### התקנה ב-Android
 
 - **Android (`.apk`)**: הורידו את `Grammeron-v1.0.2-android.apk` (או את גרסת ה-APK האחרונה) מ-[GitHub Releases](https://github.com/Yoram-Jacobs/Grammeron/releases/latest) בטלפון ופתחו אותו להתקנה (אשרו התקנה ממקורות לא מוכרים כשתתבקשו).
-- **iPhone ו-iPad (בנייה מקומית דרך Xcode)**: התקינו את Xcode ב-Mac והריצו:
-  ```bash
-  npm ci
-  npm run sync:ios
-  npm run open:ios
-  ```
-  בחרו סימולטור או מכשיר iPhone/iPad מחובר תחת **Signing & Capabilities** ולחצו **Run**.
 
 ### אימות סכומי ביקורת
 
@@ -75,8 +62,7 @@ Get-FileHash .\Grammeron-1.0.2-x64-Setup.exe -Algorithm SHA256
 ```
 
 ```bash
-# macOS / Linux
-shasum -a 256 -c SHA256SUMS-mac.txt
+# Linux
 shasum -a 256 -c SHA256SUMS-linux.txt
 ```
 
@@ -96,7 +82,7 @@ npm run start
 
 ## Grammeron (English)
 
-Grammeron is a writing assistant, grammar checker, and translator for Windows, macOS, Linux, Android, and iPhone/iPad. It applies edits only when you confirm them, encrypts API keys in your OS keychain (`safeStorage`), and includes an Offline-Only Mode that blocks every external network request.
+Grammeron is a writing assistant, grammar checker, and translator for Windows, Linux, and Android. It applies edits only when you confirm them, encrypts API keys in your OS keychain (`safeStorage`), and includes an Offline-Only Mode that blocks every external network request.
 
 - Supports 24 languages across the interface, grammar checks, and translation (`English`, `Hebrew`, `Arabic`, `Amharic`, `Nepali`, `Korean`, `Sinhala`, `Tamil`, `Filipino`, `Vietnamese`, `Spanish`, `French`, `German`, `Portuguese`, `Italian`, `Dutch`, `Polish`, `Russian`, `Ukrainian`, `Japanese`, `Chinese`, `Danish`, `Swedish`, `Thai`), switching automatically to right-to-left layout for Hebrew and Arabic.
 - Runs offline with a built-in checker, local Whisper dictation, and desktop Ollama models, or online with Google Gemini, Groq, OpenRouter, Anthropic Claude, OpenAI, LanguageTool, DeepL, and MyMemory.
@@ -120,12 +106,6 @@ The script fetches the latest release from [GitHub Releases](https://github.com/
 
 > Unsigned open-source builds may show a Windows SmartScreen prompt on first launch. Click **More info**, then **Run anyway**, and compare your download against `SHA256SUMS-win.txt` with `Get-FileHash .\Grammeron-1.0.2-x64-Setup.exe -Algorithm SHA256`.
 
-### Install on macOS (Apple Silicon & Intel Universal)
-
-Download `Grammeron-1.0.2-universal.dmg` (or `.zip`) from [GitHub Releases](https://github.com/Yoram-Jacobs/Grammeron/releases/latest), open it, and drag **Grammeron** into **Applications**.
-
-> Open-source builds without an Apple Developer ID signature may show **“Grammeron” Not Opened** on first launch. Click **Done**, open **System Settings → Privacy & Security**, click **Open Anyway**, and confirm with your password or Touch ID (or run `xattr -dr com.apple.quarantine /Applications/Grammeron.app` in Terminal).
-
 ### Install on Linux (x64 AppImage / .deb)
 
 Download the package for your distribution from [GitHub Releases](https://github.com/Yoram-Jacobs/Grammeron/releases/latest):
@@ -140,16 +120,9 @@ Download the package for your distribution from [GitHub Releases](https://github
   ./Grammeron-*.AppImage
   ```
 
-### Install on Android & iPhone / iPad
+### Install on Android
 
 - **Android (`.apk`)**: Download `Grammeron-v1.0.2-android.apk` (or the latest release APK) directly from [GitHub Releases](https://github.com/Yoram-Jacobs/Grammeron/releases/latest) on your phone and open it to install (allow **Install unknown apps** if prompted).
-- **iPhone & iPad (build locally with Xcode)**: Install Xcode on a Mac and run:
-  ```bash
-  npm ci
-  npm run sync:ios
-  npm run open:ios
-  ```
-  Select an iPhone/iPad Simulator or connected device under **Signing & Capabilities** and click **Run** (or run `npm run package:ios:sim` to compile for the iOS Simulator from the CLI).
 
 ### Verify checksums
 
@@ -161,8 +134,7 @@ Get-FileHash .\Grammeron-1.0.2-x64-Setup.exe -Algorithm SHA256
 ```
 
 ```bash
-# macOS / Linux
-shasum -a 256 -c SHA256SUMS-mac.txt
+# Linux
 shasum -a 256 -c SHA256SUMS-linux.txt
 ```
 
