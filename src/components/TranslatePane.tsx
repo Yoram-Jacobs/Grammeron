@@ -918,6 +918,12 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
             <span className="box-label">
               {t.translatedOutput}
               {detectedSourceLang ? ` (${detectedSourceLang})` : ''}
+              {isTranslating && translatedText && (
+                <span className="translating-inline-badge" role="status" aria-live="polite">
+                  <Loader2 size={12} className="spin" aria-hidden="true" />
+                  <span>{t.translating}</span>
+                </span>
+              )}
             </span>
             <div className="box-header-actions">
               <div className="tts-control-group">
@@ -999,11 +1005,6 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
                 </button>
               </div>
             </div>
-          ) : isTranslating ? (
-            <div className="translate-state state-loading" role="status">
-              <Loader2 size={20} className="spin" aria-hidden="true" />
-              <p>{t.translating} ({providerMeta.label})</p>
-            </div>
           ) : translatedText ? (
             <div className="translate-surface translate-output-surface">
               <div
@@ -1046,6 +1047,11 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
                   }
                 }}
               />
+            </div>
+          ) : isTranslating ? (
+            <div className="translate-state state-loading" role="status">
+              <Loader2 size={20} className="spin" aria-hidden="true" />
+              <p>{t.translating} ({providerMeta.label})</p>
             </div>
           ) : (
             <div className="translate-state state-empty">

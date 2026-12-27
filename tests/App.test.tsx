@@ -718,6 +718,88 @@ describe('Grammeron App UI', () => {
     expect(translateSpy).toHaveBeenCalledTimes(4);
   });
 
+  it('keeps existing translated text visible without clearing the window while incremental translation is in-flight', async () => {
+    let resolveSecondCall!: (res: {
+      ok: true;
+      providerId: 'mymemory-public';
+      providerLabel: string;
+      isExternal: true;
+      sourceLang: string;
+      targetLang: string;
+      translatedText: string;
+    }) => void;
+
+    let callIndex = 0;
+    const translateSpy = vi.fn(
+      (req: { text: string; sourceLang: string; targetLang: string }) => {
+        callIndex += 1;
+        if (callIndex === 1) {
+          return Promise.resolve({
+            ok: true,
+            providerId: 'mymemory-public' as const,
+            providerLabel: 'MyMemory Public API',
+            isExternal: true,
+            sourceLang: req.sourceLang,
+            targetLang: req.targetLang,
+            translatedText: `T(${req.text})`,
+          });
+        }
+        return new Promise<{
+          ok: true;
+          providerId: 'mymemory-public';
+          providerLabel: string;
+          isExternal: true;
+          sourceLang: string;
+          targetLang: string;
+          translatedText: string;
+        }>((resolve) => {
+          resolveSecondCall = resolve;
+        });
+      },
+    );
+    const bridge = createMockBridge({ translateText: translateSpy });
+
+    render(<App bridge={bridge} />);
+    fireEvent.click(screen.getByRole('tab', { name: /translate/i }));
+    const sourceInput = screen.getByLabelText('Translation source text');
+
+    fireEvent.change(sourceInput, { target: { value: 'Good morning' } });
+    await waitFor(
+      () => {
+        expect(screen.getByLabelText('Translated output')).toHaveValue('T(Good morning)');
+      },
+      { timeout: 2000 },
+    );
+
+    // Add word and wait until the second translation request starts and stays pending
+    fireEvent.change(sourceInput, { target: { value: 'Good morning friend' } });
+    await waitFor(
+      () => {
+        expect(translateSpy).toHaveBeenCalledTimes(2);
+      },
+      { timeout: 2000 },
+    );
+
+    // Existing translation MUST remain visible instead of clearing to an empty loading spinner!
+    expect(screen.getByLabelText('Translated output')).toHaveValue('T(Good morning)');
+
+    await act(async () => {
+      resolveSecondCall({
+        ok: true,
+        providerId: 'mymemory-public',
+        providerLabel: 'MyMemory Public API',
+        isExternal: true,
+        sourceLang: 'en',
+        targetLang: 'es',
+        translatedText: 'T(friend)',
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Translated output')).toHaveValue('T(Good morning) T(friend)');
+    });
+  });
+
   it('expands smoothly from a compact 2-line mobile baseline as text height grows', async () => {
     const { syncTextareaAutoHeight } = await import('../src/utils/textareaAutoSize');
     const ta = document.createElement('textarea');

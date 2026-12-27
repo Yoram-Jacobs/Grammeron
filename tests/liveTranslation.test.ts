@@ -97,4 +97,40 @@ describe('liveTranslation incremental & sentence-context planner', () => {
       expect(pNewPair.textToSend).toBe('Good morning');
     }
   });
+
+  it('keeps surrounding completed sentences untouched during middle edits and pre-punctuation backspace', () => {
+    const multiCache = primeLiveTranslationCache(
+      'First sentence. Second sentence. Third sentence.',
+      'משפט ראשון. משפט שני. משפט שלישי.',
+      sig,
+    );
+    expect(multiCache.approvedChunks).toHaveLength(3);
+
+    // Edit ONLY the middle sentence -> prefix "First sentence." and suffix " Third sentence." stay intact!
+    const pMid = planLiveTranslationStep(
+      multiCache,
+      'First sentence. Edited second. Third sentence.',
+      sig,
+    );
+    expect(pMid.action).toBe('translate');
+    if (pMid.action !== 'translate') return;
+    expect(pMid.mode).toBe('edit-middle');
+    expect(pMid.textToSend).toBe('Edited second.');
+    const rMid = applyLiveTranslationResult(pMid, 'שני ערוך.');
+    expect(rMid.fullTranslatedText).toBe('משפט ראשון. שני ערוך. משפט שלישי.');
+
+    // Removing trailing "." after finalizing restores pre-punctuation draft with 0 API calls
+    const pDraft = planLiveTranslationStep(null, 'Hello world', sig);
+    if (pDraft.action !== 'translate') return;
+    const rDraft = applyLiveTranslationResult(pDraft, 'שלום עולם');
+    const pFin = planLiveTranslationStep(rDraft.nextCache, 'Hello world.', sig);
+    if (pFin.action !== 'translate') return;
+    const rFin = applyLiveTranslationResult(pFin, 'שלום עולם!');
+
+    const pUndoDot = planLiveTranslationStep(rFin.nextCache, 'Hello world', sig);
+    expect(pUndoDot.action).toBe('restore');
+    if (pUndoDot.action === 'restore') {
+      expect(pUndoDot.translatedText).toBe('שלום עולם');
+    }
+  });
 });
