@@ -634,6 +634,90 @@ describe('Grammeron App UI', () => {
     });
   });
 
+  it('translates only newly added words incrementally, restores deleted checkpoints without API calls, and checks full sentence context at punctuation', async () => {
+    const translateSpy = vi.fn(async (req: { text: string; sourceLang: string; targetLang: string }) => ({
+      ok: true,
+      providerId: 'mymemory-public' as const,
+      providerLabel: 'MyMemory Public API',
+      isExternal: true,
+      sourceLang: req.sourceLang,
+      targetLang: req.targetLang,
+      translatedText:
+        req.text === 'Good morning friend.' ? 'FULL(Good morning friend.)' : `T(${req.text})`,
+    }));
+    const bridge = createMockBridge({ translateText: translateSpy });
+
+    render(<App bridge={bridge} />);
+    fireEvent.click(screen.getByRole('tab', { name: /translate/i }));
+
+    const sourceInput = screen.getByLabelText('Translation source text');
+
+    // 1. Initial phrase
+    fireEvent.change(sourceInput, { target: { value: 'Good morning' } });
+    await waitFor(
+      () => {
+        expect(translateSpy).toHaveBeenCalledTimes(1);
+        expect(translateSpy).toHaveBeenLastCalledWith(
+          expect.objectContaining({ text: 'Good morning' }),
+        );
+        expect(screen.getByLabelText('Translated output')).toHaveValue('T(Good morning)');
+      },
+      { timeout: 2000 },
+    );
+
+    // 2. Append word -> sends ONLY "friend", not "Good morning friend"
+    fireEvent.change(sourceInput, { target: { value: 'Good morning friend' } });
+    await waitFor(
+      () => {
+        expect(translateSpy).toHaveBeenCalledTimes(2);
+        expect(translateSpy).toHaveBeenLastCalledWith(
+          expect.objectContaining({ text: 'friend' }),
+        );
+        expect(screen.getByLabelText('Translated output')).toHaveValue('T(Good morning) T(friend)');
+      },
+      { timeout: 2000 },
+    );
+
+    // 3. Complete sentence with "." -> re-checks full sentence context
+    fireEvent.change(sourceInput, { target: { value: 'Good morning friend.' } });
+    await waitFor(
+      () => {
+        expect(translateSpy).toHaveBeenCalledTimes(3);
+        expect(translateSpy).toHaveBeenLastCalledWith(
+          expect.objectContaining({ text: 'Good morning friend.' }),
+        );
+        expect(screen.getByLabelText('Translated output')).toHaveValue(
+          'FULL(Good morning friend.)',
+        );
+      },
+      { timeout: 2000 },
+    );
+
+    // 4. Start sentence 2 -> sends ONLY "How", preserving approved sentence 1
+    fireEvent.change(sourceInput, { target: { value: 'Good morning friend. How' } });
+    await waitFor(
+      () => {
+        expect(translateSpy).toHaveBeenCalledTimes(4);
+        expect(translateSpy).toHaveBeenLastCalledWith(
+          expect.objectContaining({ text: 'How' }),
+        );
+        expect(screen.getByLabelText('Translated output')).toHaveValue(
+          'FULL(Good morning friend.) T(How)',
+        );
+      },
+      { timeout: 2000 },
+    );
+
+    // 5. Delete sentence 2 back to locked sentence 1 -> restores with 0 additional API calls
+    fireEvent.change(sourceInput, { target: { value: 'Good morning friend.' } });
+    await waitFor(() => {
+      expect(screen.getByLabelText('Translated output')).toHaveValue(
+        'FULL(Good morning friend.)',
+      );
+    });
+    expect(translateSpy).toHaveBeenCalledTimes(4);
+  });
+
   it('expands smoothly from a compact 2-line mobile baseline as text height grows', async () => {
     const { syncTextareaAutoHeight } = await import('../src/utils/textareaAutoSize');
     const ta = document.createElement('textarea');

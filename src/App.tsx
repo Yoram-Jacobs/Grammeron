@@ -13,6 +13,13 @@ import {
   type UiLanguageCode,
 } from './shared/i18n';
 import { DEFAULT_CHECK_LANGUAGES, supportsAutoDetectTranslation } from './shared/languages';
+import {
+  applyLiveTranslationResult,
+  planLiveTranslationStep,
+  primeLiveTranslationCache,
+  type LiveTranslationCache,
+  type LiveTranslationPlan,
+} from './shared/liveTranslation';
 import { isProviderSelectionExternal, resolveSttCapability } from './shared/providerRegistry';
 import {
   applyAllOpenReplacements,
@@ -78,6 +85,7 @@ export const App: React.FC<AppProps> = ({ bridge: injectedBridge, initialText = 
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   const lastTranslatedSignatureRef = useRef<string>('');
+  const liveTranslationCacheRef = useRef<LiveTranslationCache | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -426,7 +434,8 @@ export const App: React.FC<AppProps> = ({ bridge: injectedBridge, initialText = 
       const sourceLang = overrideLangs?.sourceLang ?? effectiveSettings.translateSourceLang;
       const targetLang = overrideLangs?.targetLang ?? effectiveSettings.translateTargetLang;
       const sourceToTranslate = typeof overrideText === 'string' ? overrideText : translateSourceText;
-      const signature = `${sourceToTranslate}::${sourceLang}::${targetLang}::${effectiveSettings.translateProvider}`;
+      const signatureKey = `${sourceLang}::${targetLang}::${effectiveSettings.translateProvider}`;
+      const signature = `${sourceToTranslate}::${signatureKey}`;
       lastTranslatedSignatureRef.current = signature;
 
       const requestId = ++translateRequestIdRef.current;
@@ -453,6 +462,11 @@ export const App: React.FC<AppProps> = ({ bridge: injectedBridge, initialText = 
         }
 
         const outText = res.translatedText ?? '';
+        liveTranslationCacheRef.current = primeLiveTranslationCache(
+          sourceToTranslate,
+          outText,
+          signatureKey,
+        );
         setTranslatedText(outText);
         setTranslateAlternatives(res.alternatives ?? []);
         setDetectedTranslateSourceLang(res.detectedSourceLang ?? null);
@@ -474,13 +488,72 @@ export const App: React.FC<AppProps> = ({ bridge: injectedBridge, initialText = 
     [bridge, translateSourceText],
   );
 
-  // Translate while typing (debounced) whenever Translate tab has valid non-empty source text.
+  const handleIncrementalLiveTranslate = useCallback(
+    async (
+      plan: Extract<LiveTranslationPlan, { action: 'translate' }>,
+      fullSourceText: string,
+      effectiveSettings: AppSettings,
+    ) => {
+      const sourceLang = effectiveSettings.translateSourceLang;
+      const targetLang = effectiveSettings.translateTargetLang;
+      const signatureKey = `${sourceLang}::${targetLang}::${effectiveSettings.translateProvider}`;
+      lastTranslatedSignatureRef.current = `${fullSourceText}::${signatureKey}`;
+
+      const requestId = ++translateRequestIdRef.current;
+      setIsTranslating(true);
+      setTranslateError(null);
+
+      try {
+        const res = await bridge.translateText({
+          text: plan.textToSend,
+          sourceLang,
+          targetLang,
+          settings: effectiveSettings,
+        });
+        if (requestId !== translateRequestIdRef.current) return;
+
+        if (!res.ok) {
+          setTranslateError(
+            res.error ?? {
+              code: 'provider_error',
+              message: 'Translation failed.',
+            },
+          );
+          return;
+        }
+
+        const applied = applyLiveTranslationResult(plan, res.translatedText ?? '');
+        liveTranslationCacheRef.current = applied.nextCache;
+        setTranslatedText(applied.fullTranslatedText);
+        if (plan.mode !== 'append-words') {
+          setTranslateAlternatives(res.alternatives ?? []);
+          setDetectedTranslateSourceLang(res.detectedSourceLang ?? null);
+          setTranslateAttribution(res.attribution ?? null);
+        }
+      } catch (err) {
+        if (requestId !== translateRequestIdRef.current) return;
+        setTranslateError({
+          code: 'provider_error',
+          message: err instanceof Error ? err.message : 'Unexpected translation error.',
+        });
+      } finally {
+        if (requestId === translateRequestIdRef.current) {
+          setIsTranslating(false);
+        }
+      }
+    },
+    [bridge],
+  );
+
+  // Live translation while typing: keeps approved translations as-is, restores checkpoints
+  // on backspace, sends only newly added words, and re-checks sentence context at punctuation.
   useEffect(() => {
     if (activeTab !== 'translate') return;
 
     if (!translateSourceText.trim()) {
       translateRequestIdRef.current += 1;
       lastTranslatedSignatureRef.current = '';
+      liveTranslationCacheRef.current = null;
       setIsTranslating(false);
       setTranslatedText('');
       setTranslateAlternatives([]);
@@ -498,22 +571,43 @@ export const App: React.FC<AppProps> = ({ bridge: injectedBridge, initialText = 
       return;
     }
 
-    const signature = `${translateSourceText}::${settings.translateSourceLang}::${settings.translateTargetLang}::${settings.translateProvider}`;
+    const signatureKey = `${settings.translateSourceLang}::${settings.translateTargetLang}::${settings.translateProvider}`;
+    const signature = `${translateSourceText}::${signatureKey}`;
     if (signature === lastTranslatedSignatureRef.current) {
       return;
     }
 
+    const plan = planLiveTranslationStep(
+      liveTranslationCacheRef.current,
+      translateSourceText,
+      signatureKey,
+    );
+
+    if (plan.action === 'noop') {
+      lastTranslatedSignatureRef.current = signature;
+      return;
+    }
+
+    if (plan.action === 'restore') {
+      translateRequestIdRef.current += 1;
+      liveTranslationCacheRef.current = plan.nextCache;
+      lastTranslatedSignatureRef.current = signature;
+      setIsTranslating(false);
+      setTranslateError(null);
+      setTranslatedText(plan.translatedText);
+      return;
+    }
+
+    if (plan.action !== 'translate') {
+      return;
+    }
+
     const timer = window.setTimeout(() => {
-      void handleTranslate(translateSourceText);
-    }, 550);
+      void handleIncrementalLiveTranslate(plan, translateSourceText, settings);
+    }, plan.debounceMs);
 
     return () => window.clearTimeout(timer);
-  }, [
-    activeTab,
-    translateSourceText,
-    settings,
-    handleTranslate,
-  ]);
+  }, [activeTab, translateSourceText, settings, handleIncrementalLiveTranslate]);
 
   const handleReplaceEditorFromTranslation = useCallback(
     (newText: string) => {
@@ -530,6 +624,7 @@ export const App: React.FC<AppProps> = ({ bridge: injectedBridge, initialText = 
   const handleClearTranslation = useCallback(() => {
     translateRequestIdRef.current += 1;
     lastTranslatedSignatureRef.current = '';
+    liveTranslationCacheRef.current = null;
     setIsTranslating(false);
     setTranslateSourceText('');
     setTranslatedText('');
