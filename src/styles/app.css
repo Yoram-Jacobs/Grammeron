@@ -2064,10 +2064,6 @@ textarea:focus-visible {
     font-size: 16px;
   }
 
-  .translate-pane {
-    padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
-  }
-
   .translate-grid {
     padding: 10px;
     gap: 10px;
@@ -2089,14 +2085,7 @@ textarea:focus-visible {
   }
 
   .translate-submit-btn {
-    position: fixed;
-    inset-inline-end: max(16px, env(safe-area-inset-right, 0px));
-    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
-    z-index: 40;
-    border-radius: 999px;
-    padding: 12px 20px;
-    min-height: 46px;
-    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.28);
+    display: none;
   }
 
   .translate-textarea,
