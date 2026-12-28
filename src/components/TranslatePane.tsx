@@ -29,10 +29,12 @@ import { applySpokenHighlight, type TextRange } from '../shared/textEngine';
 import type { ProviderError, TranslateProviderId } from '../shared/types';
 import { type RecordedAudioPayload } from '../utils/audioRecorder';
 import {
-  appendDictatedText,
+  insertDictatedTextAtSelection,
+  resolveSelectionForInsertion,
   startUnifiedDictation,
   waitForSpeechActivity,
   type ActiveDictationSession,
+  type TextareaSelectionSnapshot,
 } from '../utils/nativeDictation';
 import { copyToClipboard } from '../utils/clipboard';
 import { syncTextareaAutoHeight } from '../utils/textareaAutoSize';
@@ -169,6 +171,49 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
   const sourceBackdropRef = useRef<HTMLDivElement | null>(null);
   const outputTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const outputBackdropRef = useRef<HTMLDivElement | null>(null);
+  const sourceSelectionRef = useRef<TextareaSelectionSnapshot | null>(null);
+
+  const captureSourceSelection = () => {
+    const el = sourceTextareaRef.current;
+    if (!el) return;
+    if (typeof el.selectionStart === 'number' && typeof el.selectionEnd === 'number') {
+      sourceSelectionRef.current = {
+        start: el.selectionStart,
+        end: el.selectionEnd,
+        text: el.value,
+      };
+    }
+  };
+
+  const applyDictatedToSource = (spoken: string) => {
+    if (!spoken.trim()) return;
+    const currentText = latestSourceTextRef.current;
+    const { start, end } = resolveSelectionForInsertion(
+      sourceTextareaRef.current,
+      sourceSelectionRef.current,
+      currentText,
+    );
+    const { nextText, nextCursor } = insertDictatedTextAtSelection(
+      currentText,
+      spoken,
+      start,
+      end,
+    );
+    sourceSelectionRef.current = { start: nextCursor, end: nextCursor, text: nextText };
+    onChangeSourceText(nextText);
+    if (typeof window !== 'undefined') {
+      window.requestAnimationFrame(() => {
+        const el = sourceTextareaRef.current;
+        if (
+          el &&
+          document.activeElement === el &&
+          typeof el.setSelectionRange === 'function'
+        ) {
+          el.setSelectionRange(nextCursor, nextCursor);
+        }
+      });
+    }
+  };
 
   const stopLiveConversation = () => {
     liveLoopIdRef.current += 1;
@@ -460,9 +505,7 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
       try {
         const spoken = await recordingRef.current.stop();
         recordingRef.current = null;
-        if (spoken.trim()) {
-          onChangeSourceText(appendDictatedText(latestSourceTextRef.current, spoken));
-        }
+        applyDictatedToSource(spoken);
       } catch (err) {
         recordingRef.current = null;
         setSttError(err instanceof Error ? err.message : 'Failed to process microphone audio.');
@@ -472,6 +515,7 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
       return;
     }
 
+    captureSourceSelection();
     try {
       const active = await startUnifiedDictation({
         language: sourceLang,
@@ -481,9 +525,7 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
         onAutoResult: (spoken) => {
           recordingRef.current = null;
           setIsDictating(false);
-          if (spoken.trim()) {
-            onChangeSourceText(appendDictatedText(latestSourceTextRef.current, spoken));
-          }
+          applyDictatedToSource(spoken);
         },
         onAutoError: (msg) => {
           recordingRef.current = null;
@@ -881,7 +923,18 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
               lang={sourcePresentation.lang}
               placeholder={t.translatePlaceholder}
               value={sourceText}
-              onChange={(e) => onChangeSourceText(e.target.value)}
+              onChange={(e) => {
+                const nextVal = e.target.value;
+                sourceSelectionRef.current = {
+                  start: e.target.selectionStart ?? nextVal.length,
+                  end: e.target.selectionEnd ?? nextVal.length,
+                  text: nextVal,
+                };
+                onChangeSourceText(nextVal);
+              }}
+              onSelect={captureSourceSelection}
+              onClick={captureSourceSelection}
+              onKeyUp={captureSourceSelection}
               onScroll={() => {
                 if (sourceTextareaRef.current && sourceBackdropRef.current) {
                   sourceBackdropRef.current.scrollTop = sourceTextareaRef.current.scrollTop;

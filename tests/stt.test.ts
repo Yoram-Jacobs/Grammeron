@@ -10,6 +10,7 @@ import {
 } from '../src/utils/audioRecorder';
 import {
   appendDictatedText,
+  insertDictatedTextAtSelection,
   startUnifiedDictation,
   type NativeSpeechPlugin,
 } from '../src/utils/nativeDictation';
@@ -348,5 +349,50 @@ describe('stt & capability routing', () => {
     const transcript = await session.stop();
     expect(transcript).toBe('Hello there');
     expect(onDetectedLanguage).toHaveBeenCalledWith('en-US');
+  });
+
+  it('inserts or replaces dictated words cleanly at a middle cursor or selected range', () => {
+    // Append at end
+    expect(insertDictatedTextAtSelection('Hello', 'world')).toEqual({
+      nextText: 'Hello world',
+      nextCursor: 11,
+    });
+
+    // Insert in middle after existing space before next word
+    const midSpace = insertDictatedTextAtSelection('Hello world', 'dear', 6, 6);
+    expect(midSpace).toEqual({
+      nextText: 'Hello dear world',
+      nextCursor: 10,
+    });
+
+    // Continue dictating sequentially at updated middle cursor
+    const midSecond = insertDictatedTextAtSelection(
+      midSpace.nextText,
+      'old',
+      midSpace.nextCursor,
+      midSpace.nextCursor,
+    );
+    expect(midSecond).toEqual({
+      nextText: 'Hello dear old world',
+      nextCursor: 14,
+    });
+
+    // Replace selected word in middle of sentence
+    expect(insertDictatedTextAtSelection('Hello bad world.', 'great', 6, 9)).toEqual({
+      nextText: 'Hello great world.',
+      nextCursor: 11,
+    });
+
+    // Replace selected word right before punctuation without adding extra space before period
+    expect(insertDictatedTextAtSelection('Hello bad.', 'great', 6, 9)).toEqual({
+      nextText: 'Hello great.',
+      nextCursor: 11,
+    });
+
+    // Works cleanly with RTL Hebrew text & selection replacement
+    expect(insertDictatedTextAtSelection('שלום עולם ישן.', 'חדש', 10, 13)).toEqual({
+      nextText: 'שלום עולם חדש.',
+      nextCursor: 13,
+    });
   });
 });

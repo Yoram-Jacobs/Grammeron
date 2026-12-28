@@ -27,6 +27,7 @@ vi.mock('../src/utils/textToSpeech', async (importOriginal) => {
   };
 });
 
+import { EditorPane } from '../src/components/EditorPane';
 import { TranslatePane } from '../src/components/TranslatePane';
 import { getUiStrings } from '../src/shared/i18n';
 
@@ -310,5 +311,100 @@ describe('TranslatePane Live Conversation loop', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: /stop live/i }));
+  });
+
+  it('replaces selected text or inserts dictated words at a middle cursor in both EditorPane and TranslatePane', async () => {
+    let dictateCount = 0;
+    mocks.startUnifiedDictation.mockImplementation(async (opts) => {
+      dictateCount += 1;
+      const num = dictateCount;
+      queueMicrotask(() => {
+        opts.onAutoResult?.(num === 1 ? 'wonderful' : 'dear');
+      });
+      return {
+        stop: async () => '',
+        cancel: () => undefined,
+      };
+    });
+
+    const onChangeEditor = vi.fn();
+    const { unmount } = render(
+      <EditorPane
+        text="Hello bad world."
+        onChangeText={onChangeEditor}
+        checkLanguage="en-US"
+        onChangeCheckLanguage={() => undefined}
+        languages={[{ code: 'en-US', name: 'English (US)' }]}
+        issues={[]}
+        selectedIssueId={null}
+        onSelectIssue={() => undefined}
+        onAcceptSuggestion={() => undefined}
+        onDismissIssue={() => undefined}
+        onCheckText={() => undefined}
+        isChecking={false}
+        canUndo={false}
+        canRedo={false}
+        undoCount={0}
+        onUndo={() => undefined}
+        onRedo={() => undefined}
+        onLoadSample={() => undefined}
+        onClearText={() => undefined}
+        fontSize="medium"
+        checkProviderId="local-basic"
+        offlineOnly={false}
+        uiStrings={getUiStrings('en')}
+        onTranscribeAudio={async () => ({ ok: true, text: '' })}
+      />,
+    );
+
+    const editorTa = screen.getByLabelText('Document editor') as HTMLTextAreaElement;
+    editorTa.setSelectionRange(6, 9); // "bad"
+    fireEvent.select(editorTa);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /start voice dictation/i }));
+    });
+    await waitFor(() => {
+      expect(onChangeEditor).toHaveBeenCalledWith('Hello wonderful world.');
+    });
+    unmount();
+
+    const onChangeSource = vi.fn();
+    render(
+      <TranslatePane
+        editorText=""
+        sourceText="Hello world."
+        onChangeSourceText={onChangeSource}
+        sourceLang="en"
+        targetLang="he"
+        onChangeSourceLang={() => undefined}
+        onChangeTargetLang={() => undefined}
+        onSwapLanguages={() => undefined}
+        onTranslate={() => undefined}
+        isTranslating={false}
+        translatedText=""
+        alternatives={[]}
+        detectedSourceLang={null}
+        attribution={null}
+        translateError={null}
+        translateProviderId="gemini-translate"
+        offlineOnly={false}
+        onReplaceEditorText={() => undefined}
+        onOpenSettings={() => undefined}
+        uiStrings={getUiStrings('en')}
+        onTranscribeAudio={async () => ({ ok: true, text: '' })}
+      />,
+    );
+
+    const translateTa = screen.getByLabelText('Translation source text') as HTMLTextAreaElement;
+    translateTa.setSelectionRange(6, 6); // Between "Hello " and "world."
+    fireEvent.click(translateTa);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /dictate source text/i }));
+    });
+    await waitFor(() => {
+      expect(onChangeSource).toHaveBeenCalledWith('Hello dear world.');
+    });
   });
 });

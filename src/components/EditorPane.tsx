@@ -29,9 +29,11 @@ import {
 import type { CheckIssue, CheckProviderId, LanguageOption } from '../shared/types';
 import { type RecordedAudioPayload } from '../utils/audioRecorder';
 import {
-  appendDictatedText,
+  insertDictatedTextAtSelection,
+  resolveSelectionForInsertion,
   startUnifiedDictation,
   type ActiveDictationSession,
+  type TextareaSelectionSnapshot,
 } from '../utils/nativeDictation';
 import { copyToClipboard } from '../utils/clipboard';
 import { syncTextareaAutoHeight } from '../utils/textareaAutoSize';
@@ -132,6 +134,49 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
   const recordingRef = useRef<ActiveDictationSession | null>(null);
   const latestTextRef = useRef(text);
   latestTextRef.current = text;
+  const selectionRef = useRef<TextareaSelectionSnapshot | null>(null);
+
+  const captureTextareaSelection = () => {
+    const el = textareaRef.current;
+    if (!el) return;
+    if (typeof el.selectionStart === 'number' && typeof el.selectionEnd === 'number') {
+      selectionRef.current = {
+        start: el.selectionStart,
+        end: el.selectionEnd,
+        text: el.value,
+      };
+    }
+  };
+
+  const applyDictatedToEditor = (spoken: string) => {
+    if (!spoken.trim()) return;
+    const currentText = latestTextRef.current;
+    const { start, end } = resolveSelectionForInsertion(
+      textareaRef.current,
+      selectionRef.current,
+      currentText,
+    );
+    const { nextText, nextCursor } = insertDictatedTextAtSelection(
+      currentText,
+      spoken,
+      start,
+      end,
+    );
+    selectionRef.current = { start: nextCursor, end: nextCursor, text: nextText };
+    onChangeText(nextText);
+    if (typeof window !== 'undefined') {
+      window.requestAnimationFrame(() => {
+        const el = textareaRef.current;
+        if (
+          el &&
+          document.activeElement === el &&
+          typeof el.setSelectionRange === 'function'
+        ) {
+          el.setSelectionRange(nextCursor, nextCursor);
+        }
+      });
+    }
+  };
 
   const stats = useMemo(() => computeTextStats(text), [text]);
   const openIssues = useMemo(() => issues.filter((item) => item.status === 'open'), [issues]);
@@ -285,9 +330,7 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
       try {
         const spoken = await recordingRef.current.stop();
         recordingRef.current = null;
-        if (spoken.trim()) {
-          onChangeText(appendDictatedText(latestTextRef.current, spoken));
-        }
+        applyDictatedToEditor(spoken);
       } catch (err) {
         recordingRef.current = null;
         setSttError(err instanceof Error ? err.message : 'Failed to process microphone audio.');
@@ -297,6 +340,7 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
       return;
     }
 
+    captureTextareaSelection();
     try {
       const active = await startUnifiedDictation({
         language: checkLanguage,
@@ -306,9 +350,7 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
         onAutoResult: (spoken) => {
           recordingRef.current = null;
           setIsDictating(false);
-          if (spoken.trim()) {
-            onChangeText(appendDictatedText(latestTextRef.current, spoken));
-          }
+          applyDictatedToEditor(spoken);
         },
         onAutoError: (msg) => {
           recordingRef.current = null;
@@ -610,7 +652,18 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
           lang={textPresentation.lang}
           placeholder={t.editorPlaceholder}
           value={text}
-          onChange={(e) => onChangeText(e.target.value)}
+          onChange={(e) => {
+            const nextVal = e.target.value;
+            selectionRef.current = {
+              start: e.target.selectionStart ?? nextVal.length,
+              end: e.target.selectionEnd ?? nextVal.length,
+              text: nextVal,
+            };
+            onChangeText(nextVal);
+          }}
+          onSelect={captureTextareaSelection}
+          onClick={captureTextareaSelection}
+          onKeyUp={captureTextareaSelection}
           onScroll={syncScroll}
           onMouseMove={handleEditorMouseMove}
           onMouseLeave={scheduleHoverClose}

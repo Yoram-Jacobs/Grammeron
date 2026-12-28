@@ -214,6 +214,79 @@ export function appendDictatedText(existing: string, spoken: string): string {
   return `${existing}${separator}${clean}`;
 }
 
+export interface TextareaSelectionSnapshot {
+  start: number;
+  end: number;
+  text: string;
+}
+
+export interface DictatedInsertionResult {
+  nextText: string;
+  nextCursor: number;
+}
+
+export function resolveSelectionForInsertion(
+  textarea: HTMLTextAreaElement | null,
+  tracked: TextareaSelectionSnapshot | null,
+  currentText: string,
+): { start: number; end: number } {
+  if (
+    textarea &&
+    typeof document !== 'undefined' &&
+    document.activeElement === textarea &&
+    typeof textarea.selectionStart === 'number' &&
+    typeof textarea.selectionEnd === 'number'
+  ) {
+    return { start: textarea.selectionStart, end: textarea.selectionEnd };
+  }
+  if (tracked && tracked.text === currentText) {
+    return { start: tracked.start, end: tracked.end };
+  }
+  return { start: currentText.length, end: currentText.length };
+}
+
+/**
+ * Inserts or replaces dictated speech at `[selectionStart, selectionEnd]`,
+ * preserving natural word spacing before surrounding words while avoiding extra
+ * spaces before trailing punctuation or inside opening brackets/quotes.
+ */
+export function insertDictatedTextAtSelection(
+  existing: string,
+  spoken: string,
+  selectionStart?: number,
+  selectionEnd?: number,
+): DictatedInsertionResult {
+  const clean = spoken.trim();
+  const safeStart = Math.max(
+    0,
+    Math.min(selectionStart ?? existing.length, existing.length),
+  );
+  const safeEnd = Math.max(
+    safeStart,
+    Math.min(selectionEnd ?? safeStart, existing.length),
+  );
+
+  if (!clean) {
+    return { nextText: existing, nextCursor: safeEnd };
+  }
+
+  const before = existing.slice(0, safeStart);
+  const after = existing.slice(safeEnd);
+
+  const needsLeadingSpace =
+    before.length > 0 && !/[\s("'\[{«<]$/.test(before);
+  const needsTrailingSpace =
+    after.length > 0 &&
+    !/^[\s.,!?;:…)"'\]}>»።፣፤፥፦፧፨।॥]/.test(after);
+
+  const leading = needsLeadingSpace ? ' ' : '';
+  const trailing = needsTrailingSpace ? ' ' : '';
+  const nextText = `${before}${leading}${clean}${trailing}${after}`;
+  const nextCursor = before.length + leading.length + clean.length;
+
+  return { nextText, nextCursor };
+}
+
 /**
  * Starts speech dictation, preferring Android's native SpeechRecognizer when available
  * on Capacitor Android and falling back to microphone recording + Whisper/cloud STT.
