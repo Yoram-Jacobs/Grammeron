@@ -216,13 +216,15 @@ describe('Grammeron App UI', () => {
 
     const sourceInput = screen.getByLabelText('Translation source text') as HTMLTextAreaElement;
     expect(sourceInput.value).toBe('Hello world');
+    expect(screen.queryByRole('button', { name: /^translate$/i })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /^translate$/i }));
-
-    await waitFor(() => {
-      const output = screen.getByLabelText('Translated output') as HTMLTextAreaElement;
-      expect(output.value).toBe('Hola mundo');
-    });
+    await waitFor(
+      () => {
+        const output = screen.getByLabelText('Translated output') as HTMLTextAreaElement;
+        expect(output.value).toBe('Hola mundo');
+      },
+      { timeout: 2000 },
+    );
 
     // Switch back to Write & Check: original editor text is untouched!
     fireEvent.click(screen.getByRole('tab', { name: /write & check/i }));
@@ -239,12 +241,14 @@ describe('Grammeron App UI', () => {
     fireEvent.change(screen.getByLabelText('Translation source text'), {
       target: { value: 'Hello world' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /^translate$/i }));
-    await waitFor(() => {
-      expect((screen.getByLabelText('Translated output') as HTMLTextAreaElement).value).toBe(
-        'Hola mundo',
-      );
-    });
+    await waitFor(
+      () => {
+        expect((screen.getByLabelText('Translated output') as HTMLTextAreaElement).value).toBe(
+          'Hola mundo',
+        );
+      },
+      { timeout: 2000 },
+    );
 
     // Explicitly replace editor text from translation and verify Undo restores original
     fireEvent.click(screen.getByRole('button', { name: /replace editor text/i }));
@@ -422,9 +426,8 @@ describe('Grammeron App UI', () => {
     fireEvent.change(screen.getByLabelText(/translation source text/i), {
       target: { value: 'fold indirect AO' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /^translate$/i }));
 
-    const output = await screen.findByLabelText(/translated output/i);
+    const output = await screen.findByLabelText(/translated output/i, {}, { timeout: 2000 });
     expect(output).toHaveAttribute('lang', 'he');
     expect(output).toHaveAttribute('dir', 'rtl');
     expect(output).toHaveValue('הצללה עקיפה');
@@ -512,8 +515,7 @@ describe('Grammeron App UI', () => {
       fireEvent.change(screen.getByLabelText(/translation source text/i), {
         target: { value: 'Hello world' },
       });
-      fireEvent.click(screen.getByRole('button', { name: /^translate$/i }));
-      await screen.findByDisplayValue('Hola mundo');
+      await screen.findByDisplayValue('Hola mundo', {}, { timeout: 2000 });
 
       const readOutputBtn = screen.getByRole('button', { name: /read aloud translation/i });
       fireEvent.click(readOutputBtn);

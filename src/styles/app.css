@@ -2084,10 +2084,6 @@ textarea:focus-visible {
     padding: 14px 10px;
   }
 
-  .translate-submit-btn {
-    display: none;
-  }
-
   .translate-textarea,
   .translate-backdrop {
     padding: 12px;

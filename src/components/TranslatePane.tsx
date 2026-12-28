@@ -24,6 +24,7 @@ import {
   TRANSLATE_LANGUAGES,
   TRANSLATE_TARGET_LANGUAGES,
 } from '../shared/languages';
+import { handleListAutoFormatEnter } from '../shared/listAutoFormat';
 import { getTranslateProvider } from '../shared/providerRegistry';
 import { applySpokenHighlight, type TextRange } from '../shared/textEngine';
 import type { ProviderError, TranslateProviderId } from '../shared/types';
@@ -935,6 +936,45 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
               onSelect={captureSourceSelection}
               onClick={captureSourceSelection}
               onKeyUp={captureSourceSelection}
+              onKeyDown={(e) => {
+                if (
+                  e.key === 'Enter' &&
+                  !e.shiftKey &&
+                  !e.ctrlKey &&
+                  !e.metaKey &&
+                  !e.altKey &&
+                  !e.nativeEvent.isComposing
+                ) {
+                  const el = e.currentTarget;
+                  const formatted = handleListAutoFormatEnter(
+                    el.value,
+                    el.selectionStart ?? el.value.length,
+                    el.selectionEnd ?? el.value.length,
+                  );
+                  if (formatted) {
+                    e.preventDefault();
+                    sourceSelectionRef.current = {
+                      start: formatted.nextCursor,
+                      end: formatted.nextCursor,
+                      text: formatted.nextText,
+                    };
+                    onChangeSourceText(formatted.nextText);
+                    if (typeof window !== 'undefined') {
+                      window.requestAnimationFrame(() => {
+                        if (
+                          sourceTextareaRef.current &&
+                          typeof sourceTextareaRef.current.setSelectionRange === 'function'
+                        ) {
+                          sourceTextareaRef.current.setSelectionRange(
+                            formatted.nextCursor,
+                            formatted.nextCursor,
+                          );
+                        }
+                      });
+                    }
+                  }
+                }
+              }}
               onScroll={() => {
                 if (sourceTextareaRef.current && sourceBackdropRef.current) {
                   sourceBackdropRef.current.scrollTop = sourceTextareaRef.current.scrollTop;
@@ -945,24 +985,6 @@ export const TranslatePane: React.FC<TranslatePaneProps> = ({
           </div>
           <div className="translate-box-footer">
             <span>{sourceText.length.toLocaleString()} {t.charactersLabel}</span>
-            <button
-              type="button"
-              className="btn btn-primary translate-submit-btn"
-              onClick={() => void onTranslate()}
-              disabled={isTranslating}
-            >
-              {isTranslating ? (
-                <>
-                  <Loader2 size={16} className="spin" aria-hidden="true" />
-                  <span>{t.translating}</span>
-                </>
-              ) : (
-                <>
-                  <Globe2 size={16} aria-hidden="true" />
-                  <span>{t.translateAction}</span>
-                </>
-              )}
-            </button>
           </div>
         </div>
 

@@ -407,4 +407,72 @@ describe('TranslatePane Live Conversation loop', () => {
       expect(onChangeSource).toHaveBeenCalledWith('Hello dear world.');
     });
   });
+
+  it('auto-continues list formatting on Enter in both EditorPane and TranslatePane', () => {
+    const onChangeEditor = vi.fn();
+    const { unmount } = render(
+      <EditorPane
+        text="1. First item"
+        onChangeText={onChangeEditor}
+        checkLanguage="en-US"
+        onChangeCheckLanguage={() => undefined}
+        languages={[{ code: 'en-US', name: 'English (US)' }]}
+        issues={[]}
+        selectedIssueId={null}
+        onSelectIssue={() => undefined}
+        onAcceptSuggestion={() => undefined}
+        onDismissIssue={() => undefined}
+        onCheckText={() => undefined}
+        isChecking={false}
+        canUndo={false}
+        canRedo={false}
+        undoCount={0}
+        onUndo={() => undefined}
+        onRedo={() => undefined}
+        onLoadSample={() => undefined}
+        onClearText={() => undefined}
+        fontSize="medium"
+        checkProviderId="local-basic"
+        offlineOnly={false}
+        uiStrings={getUiStrings('en')}
+      />,
+    );
+
+    const editorTa = screen.getByLabelText('Document editor') as HTMLTextAreaElement;
+    editorTa.setSelectionRange(13, 13);
+    fireEvent.keyDown(editorTa, { key: 'Enter' });
+    expect(onChangeEditor).toHaveBeenCalledWith('1. First item\n2. ');
+    unmount();
+
+    const onChangeSource = vi.fn();
+    render(
+      <TranslatePane
+        editorText=""
+        sourceText="- Bullet one"
+        onChangeSourceText={onChangeSource}
+        sourceLang="en"
+        targetLang="he"
+        onChangeSourceLang={() => undefined}
+        onChangeTargetLang={() => undefined}
+        onSwapLanguages={() => undefined}
+        onTranslate={() => undefined}
+        isTranslating={false}
+        translatedText=""
+        alternatives={[]}
+        detectedSourceLang={null}
+        attribution={null}
+        translateError={null}
+        translateProviderId="gemini-translate"
+        offlineOnly={false}
+        onReplaceEditorText={() => undefined}
+        onOpenSettings={() => undefined}
+        uiStrings={getUiStrings('en')}
+      />,
+    );
+
+    const translateTa = screen.getByLabelText('Translation source text') as HTMLTextAreaElement;
+    translateTa.setSelectionRange(12, 12);
+    fireEvent.keyDown(translateTa, { key: 'Enter' });
+    expect(onChangeSource).toHaveBeenCalledWith('- Bullet one\n- ');
+  });
 });

@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { getUiStrings, type UiStrings } from '../shared/i18n';
 import { isRtlLanguage, resolveTextPresentation } from '../shared/languages';
+import { handleListAutoFormatEnter } from '../shared/listAutoFormat';
 import { getCheckProvider } from '../shared/providerRegistry';
 import {
   applySpokenHighlight,
@@ -412,6 +413,39 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
       e.preventDefault();
       if (!isChecking) {
         onCheckText();
+      }
+      return;
+    }
+
+    if (
+      e.key === 'Enter' &&
+      !e.shiftKey &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      !e.nativeEvent.isComposing
+    ) {
+      const el = e.currentTarget;
+      const formatted = handleListAutoFormatEnter(
+        el.value,
+        el.selectionStart ?? el.value.length,
+        el.selectionEnd ?? el.value.length,
+      );
+      if (formatted) {
+        e.preventDefault();
+        selectionRef.current = {
+          start: formatted.nextCursor,
+          end: formatted.nextCursor,
+          text: formatted.nextText,
+        };
+        onChangeText(formatted.nextText);
+        if (typeof window !== 'undefined') {
+          window.requestAnimationFrame(() => {
+            if (textareaRef.current && typeof textareaRef.current.setSelectionRange === 'function') {
+              textareaRef.current.setSelectionRange(formatted.nextCursor, formatted.nextCursor);
+            }
+          });
+        }
       }
     }
   };
