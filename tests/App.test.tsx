@@ -827,4 +827,96 @@ describe('Grammeron App UI', () => {
       Object.defineProperty(window, 'innerHeight', { configurable: true, value: origH });
     }
   });
+
+  it('checks only newly added sentences incrementally while typing in Write & Check, and improves phrasing when Check Text is clicked after errors are resolved', async () => {
+    const checkCalls: Array<{ text: string; mode?: string }> = [];
+    const checkSpy = vi.fn(async (req: { text: string; language: string; mode?: 'standard' | 'improve-phrasing' }) => {
+      checkCalls.push({ text: req.text, mode: req.mode });
+      if (req.mode === 'improve-phrasing') {
+        return {
+          ok: true,
+          providerId: 'gemini-check' as const,
+          providerLabel: 'Google Gemini (gemini-3.8-flash)',
+          isExternal: true,
+          issues: [
+            {
+              id: 'style-1',
+              category: 'style' as const,
+              ruleId: 'GEMINI_CHECK',
+              ruleDescription: 'Google Gemini style',
+              message: 'Clearer phrasing.',
+              offset: 0,
+              length: req.text.length,
+              originalText: req.text,
+              replacements: ['The cat ate a crisp apple. Now it sleeps peacefully.'],
+              status: 'open' as const,
+            },
+          ],
+        };
+      }
+      if (req.text.includes('Teh')) {
+        const idx = req.text.indexOf('Teh');
+        return {
+          ok: true,
+          providerId: 'gemini-check' as const,
+          providerLabel: 'Google Gemini (gemini-3.8-flash)',
+          isExternal: true,
+          issues: [
+            {
+              id: `sp-${idx}`,
+              category: 'spelling' as const,
+              ruleId: 'GEMINI_CHECK',
+              ruleDescription: 'Spelling',
+              message: 'Fix spelling.',
+              offset: idx,
+              length: 3,
+              originalText: 'Teh',
+              replacements: ['The'],
+              status: 'open' as const,
+            },
+          ],
+        };
+      }
+      return {
+        ok: true,
+        providerId: 'gemini-check' as const,
+        providerLabel: 'Google Gemini (gemini-3.8-flash)',
+        isExternal: true,
+        issues: [],
+      };
+    });
+
+    const bridge = createMockBridge({ checkText: checkSpy });
+    render(<App bridge={bridge} initialText="Teh cat ate." />);
+    const editor = screen.getByLabelText('Document editor') as HTMLTextAreaElement;
+
+    // 1. Initial check catches "Teh"
+    fireEvent.click(screen.getByRole('button', { name: /check text/i }));
+    await waitFor(() => {
+      expect(screen.getByText('Fix spelling.')).toBeInTheDocument();
+    });
+    expect(checkCalls[0]).toEqual({ text: 'Teh cat ate.', mode: undefined });
+
+    // 2. Fix "Teh" -> "The" using Apply All (no open errors remain)
+    fireEvent.click(screen.getByRole('button', { name: /apply all/i }));
+    expect(editor.value).toBe('The cat ate.');
+    expect(screen.getByText('All issues resolved')).toBeInTheDocument();
+
+    // 3. Clicking Check Text again after all errors are corrected requests improve-phrasing!
+    fireEvent.click(screen.getByRole('button', { name: /check text/i }));
+    await waitFor(() => {
+      expect(screen.getByText('Clearer phrasing.')).toBeInTheDocument();
+    });
+    expect(checkCalls[1]).toEqual({ text: 'The cat ate.', mode: 'improve-phrasing' });
+
+    // 4. Add a second sentence -> auto-check sends ONLY the new sentence, never re-sending "The cat ate."
+    fireEvent.change(editor, { target: { value: 'The cat ate. Teh dog ran.' } });
+    await waitFor(
+      () => {
+        expect(checkCalls.length).toBe(3);
+      },
+      { timeout: 2000 },
+    );
+    expect(checkCalls[2]).toEqual({ text: 'Teh dog ran.', mode: undefined });
+  });
 });

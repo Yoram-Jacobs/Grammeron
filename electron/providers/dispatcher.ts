@@ -7,6 +7,7 @@ import {
 } from '../../src/shared/providerRegistry';
 import type {
   AppSettings,
+  CheckMode,
   CheckProviderId,
   CheckTextResponse,
   ConnectionTestResult,
@@ -80,6 +81,7 @@ function mergeWithDeterministicLocalChecks(
 interface CheckAdapterArgs {
   text: string;
   language: string;
+  mode?: CheckMode;
   settings: AppSettings;
   fetchFn: typeof fetch;
   signal?: AbortSignal;
@@ -125,7 +127,7 @@ const CHECK_ADAPTERS: Record<CheckProviderId, CheckAdapter> = {
       signal,
     }),
 
-  'local-ollama': async ({ text, language, settings, fetchFn, signal, hooks }) => {
+  'local-ollama': async ({ text, language, mode, settings, fetchFn, signal, hooks }) => {
     const model = settings.localOllamaModel.trim() || 'qwen2.5:3b';
     const invoke = () =>
       runOpenAICheck({
@@ -134,6 +136,7 @@ const CHECK_ADAPTERS: Record<CheckProviderId, CheckAdapter> = {
         apiKey: '',
         text,
         language,
+        mode,
         fetchFn,
         timeoutMs: 180_000,
         providerId: 'local-ollama',
@@ -171,27 +174,29 @@ const CHECK_ADAPTERS: Record<CheckProviderId, CheckAdapter> = {
     return aiRes;
   },
 
-  'gemini-check': ({ text, language, settings, fetchFn, signal }) =>
+  'gemini-check': ({ text, language, mode, settings, fetchFn, signal }) =>
     runGeminiCheck({
       model: settings.geminiCheckModel,
       apiKey: settings.geminiCheckApiKey,
       text,
       language,
+      mode,
       fetchFn,
       signal,
     }),
 
-  'claude-check': ({ text, language, settings, fetchFn, signal }) =>
+  'claude-check': ({ text, language, mode, settings, fetchFn, signal }) =>
     runClaudeCheck({
       model: settings.claudeCheckModel,
       apiKey: settings.claudeCheckApiKey,
       text,
       language,
+      mode,
       fetchFn,
       signal,
     }),
 
-  'groq-check': ({ text, language, settings, fetchFn, signal }) => {
+  'groq-check': ({ text, language, mode, settings, fetchFn, signal }) => {
     const model = settings.groqCheckModel.trim() || 'openai/gpt-oss-20b';
     return runOpenAICheck({
       baseUrl: 'https://api.groq.com/openai/v1',
@@ -199,6 +204,7 @@ const CHECK_ADAPTERS: Record<CheckProviderId, CheckAdapter> = {
       apiKey: settings.groqCheckApiKey,
       text,
       language,
+      mode,
       fetchFn,
       signal,
       providerId: 'groq-check',
@@ -206,7 +212,7 @@ const CHECK_ADAPTERS: Record<CheckProviderId, CheckAdapter> = {
     });
   },
 
-  'openrouter-check': ({ text, language, settings, fetchFn, signal }) => {
+  'openrouter-check': ({ text, language, mode, settings, fetchFn, signal }) => {
     const model = settings.openRouterCheckModel.trim() || 'openrouter/free';
     return runOpenAICheck({
       baseUrl: 'https://openrouter.ai/api/v1',
@@ -214,6 +220,7 @@ const CHECK_ADAPTERS: Record<CheckProviderId, CheckAdapter> = {
       apiKey: settings.openRouterCheckApiKey,
       text,
       language,
+      mode,
       fetchFn,
       signal,
       providerId: 'openrouter-check',
@@ -221,13 +228,14 @@ const CHECK_ADAPTERS: Record<CheckProviderId, CheckAdapter> = {
     });
   },
 
-  'openai-check': ({ text, language, settings, fetchFn, signal }) =>
+  'openai-check': ({ text, language, mode, settings, fetchFn, signal }) =>
     runOpenAICheck({
       baseUrl: settings.openAiCheckUrl,
       model: settings.openAiCheckModel,
       apiKey: settings.openAiCheckApiKey,
       text,
       language,
+      mode,
       fetchFn,
       signal,
     }),
@@ -461,6 +469,7 @@ export function createProviderDispatcher(hooks?: ProviderDispatcherHooks) {
     settings: AppSettings,
     fetchFn: typeof fetch = fetch,
     signal?: AbortSignal,
+    mode?: CheckMode,
   ): Promise<CheckTextResponse> {
     const desc = getCheckProvider(settings.checkProvider);
 
@@ -502,7 +511,15 @@ export function createProviderDispatcher(hooks?: ProviderDispatcherHooks) {
       };
     }
 
-    const res = await CHECK_ADAPTERS[desc.id]({ text, language, settings, fetchFn, signal, hooks });
+    const res = await CHECK_ADAPTERS[desc.id]({
+      text,
+      language,
+      mode,
+      settings,
+      fetchFn,
+      signal,
+      hooks,
+    });
     if (desc.mergeDeterministicLocal && res.ok) {
       return mergeWithDeterministicLocalChecks(text, language, res, desc.preferLocalFirst);
     }

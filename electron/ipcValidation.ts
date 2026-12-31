@@ -154,11 +154,13 @@ export function validateCheckTextRequest(
   if (typeof obj.language !== 'string' || !obj.language.trim()) {
     return { ok: false, message: 'Language code must be a non-empty string.' };
   }
+  const mode = obj.mode === 'improve-phrasing' ? 'improve-phrasing' : 'standard';
   return {
     ok: true,
     value: {
       text: obj.text,
       language: obj.language.trim().slice(0, 32),
+      mode,
       settings: obj.settings ? sanitizeSettings(obj.settings) : undefined,
     },
   };

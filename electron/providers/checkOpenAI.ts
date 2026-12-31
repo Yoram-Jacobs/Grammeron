@@ -1,4 +1,4 @@
-import type { CheckTextResponse, ConnectionTestResult } from '../../src/shared/types';
+import type { CheckMode, CheckTextResponse, ConnectionTestResult } from '../../src/shared/types';
 import { isLoopbackEndpoint } from '../../src/shared/providerRegistry';
 import { validateHttpUrl } from '../ipcValidation';
 import {
@@ -16,6 +16,7 @@ export interface OpenAICheckOptions {
   apiKey?: string;
   text: string;
   language: string;
+  mode?: CheckMode;
   fetchFn?: typeof fetch;
   timeoutMs?: number;
   providerId?: 'openai-check' | 'local-ollama' | 'groq-check' | 'openrouter-check';
@@ -181,6 +182,7 @@ export async function runOpenAICheck(options: OpenAICheckOptions): Promise<Check
     isExternal: !isLocal,
     text: options.text,
     language: options.language,
+    mode: options.mode,
     maxChunkChars: 2200,
     timeoutMs: options.timeoutMs ?? 25_000,
     idPrefix: 'ai',

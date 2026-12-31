@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { runLlmProofread, runLlmTranslate } from '../electron/providers/llmRunner';
+import {
+  IMPROVE_PHRASING_SYSTEM_PROMPT,
+  runLlmProofread,
+  runLlmTranslate,
+} from '../electron/providers/llmRunner';
 
 describe('llmRunner', () => {
   it('maps HTTP 401 and 429 failures uniformly in runLlmProofread', async () => {
@@ -109,5 +113,45 @@ describe('llmRunner', () => {
 
     expect(emptyRes.ok).toBe(false);
     expect(emptyRes.error?.code).toBe('malformed_response');
+  });
+
+  it('uses phrasing-improvement system prompt when mode is improve-phrasing', async () => {
+    let seenSystemPrompt = '';
+    let seenUserPrompt = '';
+    const res = await runLlmProofread({
+      providerId: 'gemini-check',
+      providerLabel: 'Test Gemini',
+      isExternal: true,
+      text: 'This thing is really very good for us to do.',
+      language: 'en-US',
+      mode: 'improve-phrasing',
+      maxChunkChars: 4000,
+      timeoutMs: 5000,
+      idPrefix: 'gemini',
+      ruleId: 'GEMINI_CHECK',
+      ruleDescription: 'Google Gemini contextual suggestion',
+      transport: async ({ systemPrompt, userPrompt }) => {
+        seenSystemPrompt = systemPrompt;
+        seenUserPrompt = userPrompt;
+        return {
+          ok: true,
+          text: JSON.stringify({
+            issues: [
+              {
+                category: 'style',
+                original: 'This thing is really very good for us to do.',
+                replacements: ['This approach will serve us well.'],
+                message: 'More concise and natural phrasing.',
+              },
+            ],
+          }),
+        };
+      },
+    });
+
+    expect(seenSystemPrompt).toBe(IMPROVE_PHRASING_SYSTEM_PROMPT);
+    expect(seenUserPrompt).toContain('phrasing');
+    expect(res.ok).toBe(true);
+    expect(res.issues[0]?.replacements).toContain('This approach will serve us well.');
   });
 });

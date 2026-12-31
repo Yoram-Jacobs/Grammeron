@@ -14,6 +14,13 @@ import {
 } from './shared/i18n';
 import { DEFAULT_CHECK_LANGUAGES, supportsAutoDetectTranslation } from './shared/languages';
 import {
+  applyLiveCheckResult,
+  planLiveCheckStep,
+  primeLiveCheckCache,
+  type LiveCheckCache,
+  type LiveCheckPlan,
+} from './shared/liveCheck';
+import {
   applyLiveTranslationResult,
   planLiveTranslationStep,
   primeLiveTranslationCache,
@@ -33,6 +40,7 @@ import {
   DEFAULT_SETTINGS,
   type AppSettings,
   type CheckIssue,
+  type CheckMode,
   type LanguageOption,
   type ProviderError,
 } from './shared/types';
@@ -72,6 +80,7 @@ export const App: React.FC<AppProps> = ({ bridge: injectedBridge, initialText = 
   const [checkWarnings, setCheckWarnings] = useState<string[]>([]);
   const [checkError, setCheckError] = useState<ProviderError | null>(null);
   const checkRequestIdRef = useRef(0);
+  const liveCheckCacheRef = useRef<LiveCheckCache | null>(null);
 
   // Translation State (kept strictly separate from main editor text)
   const [translateSourceText, setTranslateSourceText] = useState<string>('');
@@ -133,6 +142,9 @@ export const App: React.FC<AppProps> = ({ bridge: injectedBridge, initialText = 
     const previous = undoStack[undoStack.length - 1];
     setUndoStack((prev) => prev.slice(0, -1));
     setRedoStack((prev) => [...prev, { text, issues, label: 'Undoable state' }]);
+    skipNextAutoCheckRef.current = true;
+    const sig = `${settingsRef.current.checkProvider}::${settingsRef.current.checkLanguage}`;
+    liveCheckCacheRef.current = primeLiveCheckCache(previous.text, previous.issues, sig);
     setText(previous.text);
     setIssues(previous.issues);
     setSelectedIssueId(null);
@@ -143,14 +155,18 @@ export const App: React.FC<AppProps> = ({ bridge: injectedBridge, initialText = 
     const next = redoStack[redoStack.length - 1];
     setRedoStack((prev) => prev.slice(0, -1));
     setUndoStack((prev) => [...prev.slice(-(MAX_HISTORY - 1)), { text, issues, label: 'Redoable state' }]);
+    skipNextAutoCheckRef.current = true;
+    const sig = `${settingsRef.current.checkProvider}::${settingsRef.current.checkLanguage}`;
+    liveCheckCacheRef.current = primeLiveCheckCache(next.text, next.issues, sig);
     setText(next.text);
     setIssues(next.issues);
     setSelectedIssueId(null);
   }, [redoStack, text, issues]);
 
   const runCheckWithSettings = useCallback(
-    async (effectiveSettings: AppSettings, targetText: string) => {
+    async (effectiveSettings: AppSettings, targetText: string, mode: CheckMode = 'standard') => {
       const requestId = ++checkRequestIdRef.current;
+      const signatureKey = `${effectiveSettings.checkProvider}::${effectiveSettings.checkLanguage}`;
       setIsChecking(true);
       setCheckError(null);
       setCheckWarnings([]);
@@ -159,6 +175,7 @@ export const App: React.FC<AppProps> = ({ bridge: injectedBridge, initialText = 
         const res = await bridge.checkText({
           text: targetText,
           language: effectiveSettings.checkLanguage,
+          ...(mode === 'improve-phrasing' ? { mode } : {}),
           settings: effectiveSettings,
         });
         if (requestId !== checkRequestIdRef.current) return;
@@ -179,6 +196,7 @@ export const App: React.FC<AppProps> = ({ bridge: injectedBridge, initialText = 
           return;
         }
 
+        liveCheckCacheRef.current = primeLiveCheckCache(targetText, res.issues, signatureKey);
         setIssues(res.issues);
         setSelectedIssueId(res.issues[0]?.id ?? null);
         setCheckWarnings(res.warnings ?? []);
@@ -201,24 +219,124 @@ export const App: React.FC<AppProps> = ({ bridge: injectedBridge, initialText = 
     [bridge],
   );
 
-  const handleCheckText = useCallback(() => {
-    void runCheckWithSettings(settings, text);
-  }, [runCheckWithSettings, settings, text]);
+  const runIncrementalCheckStep = useCallback(
+    async (
+      plan: Extract<LiveCheckPlan, { action: 'check' }>,
+      effectiveSettings: AppSettings,
+    ) => {
+      const requestId = ++checkRequestIdRef.current;
+      setIsChecking(true);
+      setCheckError(null);
+      setCheckWarnings([]);
 
-  // Auto-check as the user types (debounced 450ms)
+      try {
+        const res = await bridge.checkText({
+          text: plan.textToSend,
+          language: effectiveSettings.checkLanguage,
+          settings: effectiveSettings,
+        });
+        if (requestId !== checkRequestIdRef.current) return;
+
+        setHasCheckedOnce(true);
+        setLastProviderLabel(res.providerLabel);
+
+        if (!res.ok) {
+          setCheckError(
+            res.error ?? {
+              code: 'provider_error',
+              message: 'The checking service could not process your text.',
+            },
+          );
+          return;
+        }
+
+        const applied = applyLiveCheckResult(plan, res.issues);
+        liveCheckCacheRef.current = applied.nextCache;
+        setIssues(applied.issues);
+        setSelectedIssueId((prev) => {
+          const keepExisting = applied.issues.find(
+            (item) => item.status === 'open' && item.id === prev,
+          );
+          return keepExisting?.id ?? applied.issues.find((item) => item.status === 'open')?.id ?? null;
+        });
+        setCheckWarnings(res.warnings ?? []);
+        setDetectedLanguageLabel(
+          res.detectedLanguage ? res.detectedLanguage.name : null,
+        );
+      } catch (err) {
+        if (requestId !== checkRequestIdRef.current) return;
+        setHasCheckedOnce(true);
+        setCheckError({
+          code: 'provider_error',
+          message: err instanceof Error ? err.message : 'Unexpected checking failure.',
+        });
+      } finally {
+        if (requestId === checkRequestIdRef.current) {
+          setIsChecking(false);
+        }
+      }
+    },
+    [bridge],
+  );
+
+  const handleCheckText = useCallback(() => {
+    const signatureKey = `${settings.checkProvider}::${settings.checkLanguage}`;
+    const openCount = issues.filter((item) => item.status === 'open').length;
+    const plan = planLiveCheckStep(liveCheckCacheRef.current, text, signatureKey);
+    const textAlreadyCheckedClean = plan.action === 'noop' || plan.action === 'restore';
+    const mode: CheckMode =
+      hasCheckedOnce && !checkError && openCount === 0 && textAlreadyCheckedClean
+        ? 'improve-phrasing'
+        : 'standard';
+    void runCheckWithSettings(settings, text, mode);
+  }, [runCheckWithSettings, settings, text, issues, hasCheckedOnce, checkError]);
+
+  // Auto-check as the user types incrementally by sentence without re-sending untouched text.
   const skipNextAutoCheckRef = useRef(false);
   useEffect(() => {
     if (skipNextAutoCheckRef.current) {
       skipNextAutoCheckRef.current = false;
       return;
     }
-    if (!text.trim()) return;
-    const debounceMs = settings.checkProvider === 'local-ollama' ? 1200 : 450;
-    const timer = setTimeout(() => {
-      void runCheckWithSettings(settings, text);
-    }, debounceMs);
-    return () => clearTimeout(timer);
-  }, [text, settings, runCheckWithSettings]);
+    if (activeTab !== 'write') return;
+
+    if (!text.trim()) {
+      checkRequestIdRef.current += 1;
+      liveCheckCacheRef.current = null;
+      setIsChecking(false);
+      return;
+    }
+
+    const signatureKey = `${settings.checkProvider}::${settings.checkLanguage}`;
+    const plan = planLiveCheckStep(
+      liveCheckCacheRef.current,
+      text,
+      signatureKey,
+      settings.checkProvider === 'local-ollama',
+    );
+
+    if (plan.action === 'noop') {
+      return;
+    }
+
+    if (plan.action === 'restore') {
+      checkRequestIdRef.current += 1;
+      liveCheckCacheRef.current = plan.nextCache;
+      setIsChecking(false);
+      setIssues(plan.issues);
+      setSelectedIssueId(plan.issues.find((item) => item.status === 'open')?.id ?? null);
+      return;
+    }
+
+    if (plan.action !== 'check') {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      void runIncrementalCheckStep(plan, settings);
+    }, plan.debounceMs);
+    return () => window.clearTimeout(timer);
+  }, [activeTab, text, settings, runIncrementalCheckStep]);
 
   const handleAcceptSuggestion = useCallback(
     (issueId: string, replacement: string) => {
@@ -230,6 +348,8 @@ export const App: React.FC<AppProps> = ({ bridge: injectedBridge, initialText = 
       pushSnapshot({ text, issues, label: 'Apply suggestion' });
       lastManualSnapshotAt.current = 0;
       skipNextAutoCheckRef.current = true;
+      const sig = `${settingsRef.current.checkProvider}::${settingsRef.current.checkLanguage}`;
+      liveCheckCacheRef.current = primeLiveCheckCache(outcome.nextText, outcome.nextIssues, sig);
       setText(outcome.nextText);
       setIssues(outcome.nextIssues);
       const nextOpen = outcome.nextIssues.find((item) => item.status === 'open');
@@ -245,6 +365,9 @@ export const App: React.FC<AppProps> = ({ bridge: injectedBridge, initialText = 
     }
     pushSnapshot({ text, issues, label: 'Apply all suggestions' });
     lastManualSnapshotAt.current = 0;
+    skipNextAutoCheckRef.current = true;
+    const sig = `${settingsRef.current.checkProvider}::${settingsRef.current.checkLanguage}`;
+    liveCheckCacheRef.current = primeLiveCheckCache(outcome.nextText, outcome.nextIssues, sig);
     setText(outcome.nextText);
     setIssues(outcome.nextIssues);
     const nextOpen = outcome.nextIssues.find((item) => item.status === 'open');
@@ -255,6 +378,8 @@ export const App: React.FC<AppProps> = ({ bridge: injectedBridge, initialText = 
     (issueId: string) => {
       pushSnapshot({ text, issues, label: 'Dismiss suggestion' });
       const nextIssues = dismissIssue(issues, issueId);
+      const sig = `${settingsRef.current.checkProvider}::${settingsRef.current.checkLanguage}`;
+      liveCheckCacheRef.current = primeLiveCheckCache(text, nextIssues, sig);
       setIssues(nextIssues);
       if (selectedIssueId === issueId) {
         const nextOpen = nextIssues.find((item) => item.status === 'open');
@@ -269,6 +394,7 @@ export const App: React.FC<AppProps> = ({ bridge: injectedBridge, initialText = 
       pushSnapshot({ text, issues, label: 'Load sample draft' });
       lastManualSnapshotAt.current = 0;
     }
+    liveCheckCacheRef.current = null;
     setText(SAMPLE_DRAFT_TEXT);
     setIssues([]);
     setCheckError(null);
@@ -280,6 +406,7 @@ export const App: React.FC<AppProps> = ({ bridge: injectedBridge, initialText = 
     if (!text) return;
     pushSnapshot({ text, issues, label: 'Clear draft' });
     lastManualSnapshotAt.current = 0;
+    liveCheckCacheRef.current = null;
     setText('');
     setIssues([]);
     setCheckError(null);

@@ -1,4 +1,4 @@
-import type { CheckTextResponse, ConnectionTestResult } from '../../src/shared/types';
+import type { CheckMode, CheckTextResponse, ConnectionTestResult } from '../../src/shared/types';
 import { runLlmProofread, type LlmTransport } from './llmRunner';
 
 export interface GeminiCheckOptions {
@@ -6,6 +6,7 @@ export interface GeminiCheckOptions {
   apiKey: string;
   text: string;
   language: string;
+  mode?: CheckMode;
   fetchFn?: typeof fetch;
   timeoutMs?: number;
   signal?: AbortSignal;
@@ -111,6 +112,7 @@ export async function runGeminiCheck(options: GeminiCheckOptions): Promise<Check
     isExternal: true,
     text: options.text,
     language: options.language,
+    mode: options.mode,
     maxChunkChars: 4000,
     timeoutMs: options.timeoutMs ?? 25_000,
     idPrefix: 'gemini',

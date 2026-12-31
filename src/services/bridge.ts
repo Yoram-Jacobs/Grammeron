@@ -1,4 +1,3 @@
-import { Capacitor } from '@capacitor/core';
 import {
   sanitizeSettings,
   validateCheckTextRequest,
@@ -86,6 +85,7 @@ export function createGrammeronBridge(): GrammeronBridge {
           effective,
           fetch,
           controller.signal,
+          validated.value.mode,
         );
       } finally {
         if (activeCheckController === controller) {
@@ -195,15 +195,13 @@ export function createGrammeronBridge(): GrammeronBridge {
       if (cloudRes) {
         return cloudRes;
       }
-      const isIos = Capacitor.getPlatform() === 'ios';
       return {
         ok: false,
         providerLabel: 'Mobile Dictation',
         error: {
           code: 'not_configured',
-          message: isIos
-            ? 'On iPhone and iPad, configure Gemini, Groq, or OpenAI with an API key for in-app voice dictation (or use the microphone key on your keyboard).'
-            : 'On Android, configure Gemini, Groq, or OpenAI with an API key for in-app voice dictation (or use the microphone key on your phone keyboard).',
+          message:
+            'On Android, configure Gemini, Groq, or OpenAI with an API key for in-app voice dictation (or use the microphone key on your phone keyboard).',
         },
       };
     },

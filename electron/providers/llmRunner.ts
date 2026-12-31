@@ -1,6 +1,7 @@
 import { getLanguageName, TRANSLATE_LANGUAGES, validateTranslationLanguages } from '../../src/shared/languages';
 import type {
   CheckIssue,
+  CheckMode,
   CheckProviderId,
   CheckTextResponse,
   IssueCategory,
@@ -22,6 +23,13 @@ export const SEMANTIC_PROOFREAD_SYSTEM_PROMPT =
   '"synonym" (optional better or less repetitive synonyms that preserve exact meaning and grammar in context; NEVER break fixed expressions or collocations such as "thank you very much", "very well", or "good morning", and never suggest ungrammatical combinations like "highly much" or "extremely much"). ' +
   'Return strictly valid JSON of the form {"issues":[{"category":"spelling|grammar|punctuation|style|synonym","original":"exact substring from text","replacements":["replacement1"],"message":"brief explanation"}]}. ' +
   'Copy "original" verbatim from the input text. Skip issues where the original text is already correct. If there are no issues, return {"issues":[]}.';
+
+export const IMPROVE_PHRASING_SYSTEM_PROMPT =
+  'You are an expert multilingual writing editor and style coach. The draft has already passed error checking, and the user explicitly requested phrasing improvements. ' +
+  'Read the ENTIRE paragraph and document to preserve the author\'s exact meaning, intent, list formatting, and language while elevating wording, clarity, fluency, conciseness, and natural idiomatic flow. ' +
+  'Return strictly valid JSON of the form {"issues":[{"category":"style|synonym","original":"exact substring from text","replacements":["improved phrasing 1","improved phrasing 2"],"message":"brief explanation of how this improves clarity, tone, or natural flow"}]}. ' +
+  'Prefer improving full phrases or clauses so replacements sound natural when substituted verbatim (and still flag any remaining grammar/spelling mistake if found). ' +
+  'Copy "original" verbatim from the input text and provide 1-3 concrete, ready-to-apply replacements. Only return {"issues":[]} if the writing is already crisp, idiomatic, and publication-grade.';
 
 export const TRANSLATE_SYSTEM_PROMPT =
   'You are a faithful translator. Translate the user text accurately while preserving meaning, tone, and line breaks. Use strictly the script and orthography natural to the target language (preserving untranslatable code identifiers, URLs, or proper nouns as-is). Output only the translated text with no extra commentary.';
@@ -288,6 +296,7 @@ export interface LlmProofreadConfig {
   isExternal: boolean;
   text: string;
   language: string;
+  mode?: CheckMode;
   maxChunkChars: number;
   timeoutMs: number;
   idPrefix: string;
@@ -313,6 +322,10 @@ export async function runLlmProofread(config: LlmProofreadConfig): Promise<Check
     };
   }
 
+  const isPhrasingMode = config.mode === 'improve-phrasing';
+  const systemPrompt = isPhrasingMode
+    ? IMPROVE_PHRASING_SYSTEM_PROMPT
+    : SEMANTIC_PROOFREAD_SYSTEM_PROMPT;
   const chunks = splitTextIntoSemanticChunks(config.text, config.maxChunkChars);
   const allIssues: CheckIssue[] = [];
 
@@ -321,15 +334,18 @@ export async function runLlmProofread(config: LlmProofreadConfig): Promise<Check
     if (!chunk.text.trim()) continue;
     if (config.signal?.aborted) break;
 
+    const modeHint = isPhrasingMode
+      ? '\nTask: Suggest concrete phrasing, clarity, conciseness, and flow improvements ("style" / "synonym").'
+      : '';
     const userPrompt =
       config.language && config.language !== 'auto'
-        ? `Language: ${config.language}\n\nText:\n${chunk.text}`
-        : `Detect language automatically.\n\nText:\n${chunk.text}`;
+        ? `Language: ${config.language}${modeHint}\n\nText:\n${chunk.text}`
+        : `Detect language automatically.${modeHint}\n\nText:\n${chunk.text}`;
 
     const linked = createLinkedAbortController(config.timeoutMs, config.signal);
     try {
       const result = await config.transport({
-        systemPrompt: SEMANTIC_PROOFREAD_SYSTEM_PROMPT,
+        systemPrompt,
         userPrompt,
         signal: linked.signal,
       });

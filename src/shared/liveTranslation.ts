@@ -67,7 +67,7 @@ export function findLastCompletedSentenceEnd(text: string): number {
  * Extracts individual raw sentence spans (including leading inter-sentence whitespace)
  * up through each terminator so pasted multi-sentence drafts lock sentence-by-sentence.
  */
-function extractCompletedSentenceSpans(text: string): string[] {
+export function extractCompletedSentenceSpans(text: string): string[] {
   const spans: string[] = [];
   const re = new RegExp(TERMINATOR_RE.source, 'g');
   let start = 0;

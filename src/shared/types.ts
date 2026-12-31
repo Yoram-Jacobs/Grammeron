@@ -140,9 +140,12 @@ export interface LanguageOption {
   name: string;
 }
 
+export type CheckMode = 'standard' | 'improve-phrasing';
+
 export interface CheckTextRequest {
   text: string;
   language: string;
+  mode?: CheckMode;
   settings?: AppSettings;
 }
 
